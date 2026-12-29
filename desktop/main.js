@@ -25,7 +25,7 @@ async function serve(req) {
   const u = new URL(req.url);
   if (u.host !== 'app') return new Response(null, { status: 404 });
   if (u.pathname === '/' || u.pathname === '/index.html')
-    return new Response(await fs.promises.readFile(path.join(__dirname, '..', 'index.html')), { headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': CSP } });
+    return new Response(await fs.promises.readFile(path.join(__dirname, '..', 'docs', 'app', 'index.html')), { headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': CSP } });
   const file = u.pathname.startsWith('/media/') && media.get(u.pathname.slice(7));
   if (!file) return new Response(null, { status: 404 });
   let size;
@@ -147,6 +147,8 @@ function create() {
     win.webContents.on('did-finish-load', async () => {
       await new Promise(r => setTimeout(r, 2500));
       const ok = await win.webContents.executeJavaScript("document.querySelectorAll('.tile').length>=14 && !!window.zapcut && !document.getElementById('gear').hidden").catch(() => false);
+      const formats = await win.webContents.executeJavaScript("['avc1.640028,mp4a.40.2','avc1.640028,opus','avc1.42E01F,mp4a.40.2'].map(c=>c+' : '+MediaRecorder.isTypeSupported('video/mp4;codecs='+c))").catch(() => []);
+      fs.writeFileSync('smoke.txt', formats.join('\n'));
       app.exit(ok ? 0 : 1);
     });
   }

@@ -2,7 +2,7 @@ name: Fabriquer le .exe
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md']
+    paths-ignore: ['**.md', 'docs/*']
   workflow_dispatch:
 permissions:
   contents: write
@@ -26,6 +26,7 @@ jobs:
         shell: pwsh
         run: |
           $p = Start-Process -FilePath dist/win-unpacked/Zapcut.exe -ArgumentList '--smoke-test' -Wait -PassThru
+          Get-Content smoke.txt
           if ($p.ExitCode -ne 0) { throw "Zapcut ne démarre pas (code $($p.ExitCode))" }
       - name: Mettre le .exe dans les versions
         shell: bash
