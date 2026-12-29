@@ -3,7 +3,7 @@
   "productName": "Zapcut",
   "version": "0.4.0",
   "description": "Le montage vidéo rapide pour les créateurs et leurs monteurs",
-  "author": "MEDE",
+  "author": "mede",
   "private": true,
   "main": "desktop/main.js",
   "scripts": {
@@ -47,7 +47,7 @@
       "owner": "djmede",
       "repo": "Zapcut"
     },
-    "copyright": "Copyright © 2026 MEDE"
+    "copyright": "Copyright © 2026 mede"
   },
   "devDependencies": {
     "electron": "^45.8.2",
