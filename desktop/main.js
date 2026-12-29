@@ -113,6 +113,23 @@ async function ask(prompt, images) {
   return out;
 }
 
+/* Bibliothèques d'effets : de simples fichiers de réglages (JSON), relus et bornés par la page. Jamais de code. */
+const MAXFX = 1024 * 1024, fxDir = () => path.join(app.getPath('userData'), 'effets'), fxFile = id => { if (typeof id !== 'string' || !/^[a-z0-9-]{1,40}$/.test(id) || id === 'zapcut') throw Error('Nom de bibliothèque refusé.'); return path.join(fxDir(), `x-${id}.json`); };
+const fxText = s => { s = String(s).replace(/^\uFEFF/, ''); if (s.length > MAXFX) throw Error('Cette bibliothèque est trop lourde (1 Mo maximum).'); return s; };
+async function fxUrl(u) {
+  let x; try { x = new URL(String(u)); } catch { throw Error("Ce lien n'est pas valide."); }
+  if (x.protocol !== 'https:' || x.username || x.password) throw Error('Le lien doit commencer par https://');
+  if (x.hostname === 'github.com') { x.hostname = 'raw.githubusercontent.com'; x.pathname = x.pathname.replace('/blob/', '/'); }
+  if (!/\.[a-z]{2,}$/i.test(x.hostname) || /\.(local|localhost|internal|lan|home|arpa)$/i.test(x.hostname)) throw Error('Le lien doit mener à un site public.');
+  let r; try { r = await fetch(x, { redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(20000) }); } catch { throw Error("Impossible d'ouvrir ce lien."); }
+  if (!r.ok) throw Error(`Ce lien ne répond pas (${r.status}).`);
+  let n = 0; const parts = [];
+  for await (const b of r.body) { n += b.length; if (n > MAXFX) throw Error('Cette bibliothèque est trop lourde (1 Mo maximum).'); parts.push(b); }
+  return fxText(Buffer.concat(parts).toString('utf8'));
+}
+async function saveText(text, name, filters) { const r = await dialog.showSaveDialog(win, { defaultPath: name, filters }); if (r.canceled) return false; fs.writeFileSync(r.filePath, text); return path.basename(r.filePath); }
+const baseFx = () => fs.readFileSync(path.join(__dirname, '..', 'app', 'effets', 'base.json'), 'utf8');
+
 /* Projets */
 async function hydrate(p, trusted) {
   if (!p || typeof p !== 'object' || !p.S || typeof p.src !== 'object' || !p.src) return null;
@@ -142,6 +159,23 @@ handle('ai:set', (provider, key, model) => {
 });
 handle('ai:clear', () => { fs.rmSync(conf(), { force: true }); ai = { provider: '', model: '', key: '' }; return pub(); });
 handle('ai:ask', (prompt, images) => ask(String(prompt), (Array.isArray(images) ? images : []).slice(0, 8).map(String)));
+handle('fx:list', () => {
+  const l = [baseFx()];
+  let f = []; try { f = fs.readdirSync(fxDir()).filter(n => /^x-[a-z0-9-]{1,40}\.json$/.test(n)).slice(0, 60); } catch {}
+  for (const n of f) try { l.push(fxText(fs.readFileSync(path.join(fxDir(), n), 'utf8'))); } catch {}
+  return l;
+});
+handle('fx:open', async () => {
+  const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: "Bibliothèque d'effets", extensions: ['json', 'zapfx'] }] });
+  if (r.canceled) return null;
+  if (fs.statSync(r.filePaths[0]).size > MAXFX) throw Error('Cette bibliothèque est trop lourde (1 Mo maximum).');
+  return fxText(fs.readFileSync(r.filePaths[0], 'utf8'));
+});
+handle('fx:url', fxUrl);
+handle('fx:add', (id, s) => { const f = fxFile(id), t = fxText(s); if (JSON.parse(t).id !== id) throw Error('Bibliothèque refusée.'); fs.mkdirSync(fxDir(), { recursive: true }); writeSafe(f, t); return true; });
+handle('fx:remove', id => { fs.rmSync(fxFile(id), { force: true }); return true; });
+handle('fx:save', (s, id) => saveText(fxText(s), `${/^[a-z0-9-]{1,40}$/.test(id) ? id : 'effets'}.json`, [{ name: "Bibliothèque d'effets", extensions: ['json'] }]));
+handle('fx:model', async () => { const n = await saveText(fs.readFileSync(path.join(__dirname, '..', 'app', 'effets', 'modele.json'), 'utf8'), 'mes-premiers-effets.json', [{ name: "Bibliothèque d'effets", extensions: ['json'] }]); return n; });
 handle('project:auto', s => writeSafe(auto(), String(s)));
 handle('project:last', () => hydrate(readJSON(auto()), true));
 handle('project:save', async s => {

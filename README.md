@@ -23,7 +23,9 @@ Sur PC : `npm ci`, `npx install-electron`, puis `npm start`.
 - Coupe des silences en un clic
 - Lumière, contraste, saturation, flou, fondus
 - Couper, ralentir, accélérer, déplacer et dupliquer des plans (vidéos et photos)
-- 14 effets : explosion, éclair, onde de choc, zoom, secousse, flash, glitch, vitesse, étincelles, confettis, neige, fumée, vieille cassette, fondu au noir
+- 14 effets essentiels : explosion, éclair, onde de choc, zoom, secousse, flash, glitch, vitesse, étincelles, confettis, neige, fumée, vieille cassette, fondu au noir
+- Bibliothèque gratuite de 24 effets en plus, et tes propres bibliothèques : [EFFETS.md](EFFETS.md)
+- Vidéos d'effets sur fond noir ou blanc, rendu transparent
 - Transitions entre les plans, rotation, miroir
 - Texte animé, musique intégrée ou fichier audio, styles de couleur
 - Montage automatique sans IA : garde les passages qui bougent le plus et coupe en rythme

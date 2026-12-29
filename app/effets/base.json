@@ -1,0 +1,1236 @@
+{
+ "zapcut": 1,
+ "id": "zapcut",
+ "nom": "Zapcut gratuit",
+ "auteur": "mede",
+ "licence": "Gratuit, y compris pour tes vidéos monétisées",
+ "effets": [
+  {
+   "id": "coeurs",
+   "nom": "Cœurs",
+   "duree": 3,
+   "apercu": 0.5,
+   "place": false,
+   "couches": [
+    {
+     "type": "particules",
+     "nombre": 45,
+     "forme": "coeur",
+     "couleurs": [
+      "#ff5a7a",
+      "#ff8fa3",
+      "#ffffff"
+     ],
+     "depuis": "bas",
+     "angle": -90,
+     "ouverture": 30,
+     "vitesse": [
+      180,
+      420
+     ],
+     "taille": [
+      18,
+      52
+     ],
+     "vie": [
+      1.6,
+      2.8
+     ],
+     "balance": 30
+    }
+   ]
+  },
+  {
+   "id": "etoiles",
+   "nom": "Étoiles",
+   "duree": 2,
+   "apercu": 0.3,
+   "place": true,
+   "couches": [
+    {
+     "type": "particules",
+     "nombre": 60,
+     "forme": "etoile",
+     "couleurs": [
+      "#ffd27a",
+      "#fff3c4",
+      "#ffffff"
+     ],
+     "depuis": "point",
+     "angle": -90,
+     "ouverture": 360,
+     "vitesse": [
+      200,
+      760
+     ],
+     "gravite": 260,
+     "taille": [
+      12,
+      40
+     ],
+     "vie": [
+      0.8,
+      1.8
+     ],
+     "rafale": true,
+     "tourne": 240,
+     "fusion": "lumiere"
+    },
+    {
+     "type": "halo",
+     "couleur": "#ffd27a",
+     "rayon": [
+      0.05,
+      0.6
+     ],
+     "opacite": [
+      0.9,
+      0
+     ],
+     "fusion": "lumiere"
+    }
+   ]
+  },
+  {
+   "id": "bulles",
+   "nom": "Bulles",
+   "duree": 4,
+   "apercu": 0.5,
+   "place": false,
+   "couches": [
+    {
+     "type": "particules",
+     "nombre": 50,
+     "forme": "bulle",
+     "couleurs": [
+      "#ffffff",
+      "#bfefff"
+     ],
+     "depuis": "bas",
+     "angle": -90,
+     "ouverture": 16,
+     "vitesse": [
+      90,
+      260
+     ],
+     "taille": [
+      14,
+      70
+     ],
+     "vie": [
+      2,
+      4
+     ],
+     "balance": 24,
+     "opacite": 0.8
+    }
+   ]
+  },
+  {
+   "id": "pluie",
+   "nom": "Pluie",
+   "duree": 4,
+   "apercu": 0.5,
+   "place": false,
+   "couches": [
+    {
+     "type": "particules",
+     "nombre": 340,
+     "forme": "trait",
+     "couleurs": [
+      "#cfe6f5"
+     ],
+     "depuis": "haut",
+     "angle": 100,
+     "ouverture": 3,
+     "vitesse": [
+      1300,
+      1900
+     ],
+     "taille": [
+      50,
+      130
+     ],
+     "vie": [
+      0.7,
+      1
+     ],
+     "opacite": 0.8
+    },
+    {
+     "type": "couleur",
+     "couleur": "#0b1f33",
+     "opacite": 0.22
+    }
+   ]
+  },
+  {
+   "id": "petales",
+   "nom": "Pétales",
+   "duree": 4.5,
+   "apercu": 0.5,
+   "place": false,
+   "couches": [
+    {
+     "type": "particules",
+     "nombre": 60,
+     "forme": "petale",
+     "couleurs": [
+      "#ffc2d1",
+      "#ff9fb8",
+      "#fff0f4"
+     ],
+     "depuis": "haut",
+     "angle": 75,
+     "ouverture": 30,
+     "vitesse": [
+      120,
+      260
+     ],
+     "taille": [
+      14,
+      34
+     ],
+     "vie": [
+      3,
+      4.5
+     ],
+     "tourne": 160,
+     "balance": 46
+    }
+   ]
+  },
+  {
+   "id": "feuilles",
+   "nom": "Feuilles d'automne",
+   "duree": 4.5,
+   "apercu": 0.5,
+   "place": false,
+   "couches": [
+    {
+     "type": "particules",
+     "nombre": 48,
+     "forme": "petale",
+     "couleurs": [
+      "#d9632c",
+      "#f0a030",
+      "#a83a1c"
+     ],
+     "depuis": "haut",
+     "angle": 80,
+     "ouverture": 34,
+     "vitesse": [
+      140,
+      300
+     ],
+     "taille": [
+      20,
+      46
+     ],
+     "vie": [
+      3,
+      4.5
+     ],
+     "tourne": 220,
+     "balance": 60
+    }
+   ]
+  },
+  {
+   "id": "lucioles",
+   "nom": "Lucioles",
+   "duree": 5,
+   "apercu": 0.5,
+   "place": false,
+   "couches": [
+    {
+     "type": "particules",
+     "nombre": 60,
+     "forme": "halo",
+     "couleurs": [
+      "#ffe58a",
+      "#d8ff9a"
+     ],
+     "depuis": "partout",
+     "angle": -90,
+     "ouverture": 360,
+     "vitesse": [
+      12,
+      60
+     ],
+     "taille": [
+      34,
+      100
+     ],
+     "vie": [
+      1.6,
+      3.4
+     ],
+     "balance": 40,
+     "fusion": "lumiere"
+    }
+   ]
+  },
+  {
+   "id": "poussiere",
+   "nom": "Poussière dorée",
+   "duree": 4,
+   "apercu": 0.5,
+   "place": false,
+   "couches": [
+    {
+     "type": "particules",
+     "nombre": 190,
+     "forme": "halo",
+     "couleurs": [
+      "#ffcf7a",
+      "#fff1cf"
+     ],
+     "depuis": "partout",
+     "angle": -60,
+     "ouverture": 120,
+     "vitesse": [
+      10,
+      70
+     ],
+     "taille": [
+      10,
+      40
+     ],
+     "vie": [
+      1.5,
+      3.5
+     ],
+     "fusion": "lumiere"
+    }
+   ]
+  },
+  {
+   "id": "artifice",
+   "nom": "Feu d'artifice",
+   "duree": 2.4,
+   "apercu": 0.3,
+   "place": true,
+   "couches": [
+    {
+     "type": "particules",
+     "nombre": 110,
+     "forme": "trainee",
+     "couleurs": [
+      "#ffd27a",
+      "#ff6f4e",
+      "#ffffff"
+     ],
+     "depuis": "point",
+     "angle": 0,
+     "ouverture": 360,
+     "vitesse": [
+      260,
+      620
+     ],
+     "gravite": 240,
+     "taille": [
+      4,
+      8
+     ],
+     "vie": [
+      1,
+      1.9
+     ],
+     "rafale": true,
+     "fusion": "lumiere"
+    },
+    {
+     "type": "particules",
+     "nombre": 70,
+     "forme": "trainee",
+     "couleurs": [
+      "#8fd8e8",
+      "#ffffff"
+     ],
+     "depuis": "point",
+     "angle": 0,
+     "ouverture": 360,
+     "vitesse": [
+      120,
+      380
+     ],
+     "gravite": 240,
+     "taille": [
+      4,
+      7
+     ],
+     "vie": [
+      0.9,
+      1.6
+     ],
+     "rafale": true,
+     "fusion": "lumiere",
+     "debut": 0.18
+    },
+    {
+     "type": "halo",
+     "couleur": "#ffe9c0",
+     "rayon": [
+      0.05,
+      0.5
+     ],
+     "opacite": [
+      [
+       0,
+       1
+      ],
+      [
+       0.2,
+       0.3
+      ],
+      [
+       0.5,
+       0
+      ]
+     ],
+     "fusion": "lumiere"
+    }
+   ]
+  },
+  {
+   "id": "paillettes",
+   "nom": "Paillettes",
+   "duree": 3,
+   "apercu": 0.5,
+   "place": false,
+   "couches": [
+    {
+     "type": "particules",
+     "nombre": 170,
+     "forme": "eclat",
+     "couleurs": [
+      "#ffffff",
+      "#ffe9b0",
+      "#cfefff"
+     ],
+     "depuis": "partout",
+     "vitesse": [
+      0,
+      20
+     ],
+     "taille": [
+      30,
+      95
+     ],
+     "vie": [
+      0.3,
+      0.8
+     ],
+     "fusion": "lumiere"
+    }
+   ]
+  },
+  {
+   "id": "billets",
+   "nom": "Pluie de billets",
+   "duree": 3.5,
+   "apercu": 0.5,
+   "place": false,
+   "couches": [
+    {
+     "type": "particules",
+     "nombre": 44,
+     "emoji": "💸",
+     "depuis": "haut",
+     "angle": 90,
+     "ouverture": 20,
+     "vitesse": [
+      260,
+      520
+     ],
+     "taille": [
+      44,
+      86
+     ],
+     "vie": [
+      2.4,
+      3.5
+     ],
+     "tourne": 120,
+     "balance": 40
+    }
+   ]
+  },
+  {
+   "id": "rires",
+   "nom": "Mort de rire",
+   "duree": 2.5,
+   "apercu": 0.5,
+   "place": false,
+   "couches": [
+    {
+     "type": "particules",
+     "nombre": 26,
+     "emoji": "😂",
+     "depuis": "bas",
+     "angle": -90,
+     "ouverture": 36,
+     "vitesse": [
+      380,
+      760
+     ],
+     "gravite": 260,
+     "taille": [
+      54,
+      120
+     ],
+     "vie": [
+      1.6,
+      2.5
+     ],
+     "tourne": 70
+    }
+   ]
+  },
+  {
+   "id": "feu-emoji",
+   "nom": "En feu",
+   "duree": 2.5,
+   "apercu": 0.5,
+   "place": false,
+   "couches": [
+    {
+     "type": "particules",
+     "nombre": 34,
+     "emoji": "🔥",
+     "depuis": "bas",
+     "angle": -90,
+     "ouverture": 18,
+     "vitesse": [
+      220,
+      520
+     ],
+     "taille": [
+      48,
+      110
+     ],
+     "vie": [
+      1.2,
+      2.2
+     ],
+     "balance": 20
+    },
+    {
+     "type": "halo",
+     "couleur": "#ff5a1c",
+     "x": 0.5,
+     "y": 1.05,
+     "rayon": 0.8,
+     "opacite": [
+      [
+       0,
+       0
+      ],
+      [
+       0.2,
+       0.55
+      ],
+      [
+       0.8,
+       0.55
+      ],
+      [
+       1,
+       0
+      ]
+     ],
+     "fusion": "lumiere"
+    }
+   ]
+  },
+  {
+   "id": "lumiere-chaude",
+   "nom": "Lumière chaude",
+   "duree": 3,
+   "apercu": 0.5,
+   "place": false,
+   "couches": [
+    {
+     "type": "halo",
+     "couleur": "#ff8a3c",
+     "x": [
+      -0.2,
+      1.1
+     ],
+     "y": [
+      0.2,
+      0.5
+     ],
+     "rayon": 0.7,
+     "opacite": [
+      [
+       0,
+       0
+      ],
+      [
+       0.3,
+       0.8
+      ],
+      [
+       0.7,
+       0.7
+      ],
+      [
+       1,
+       0
+      ]
+     ],
+     "fusion": "ecran"
+    },
+    {
+     "type": "halo",
+     "couleur": "#ffd27a",
+     "x": [
+      1.2,
+      0.1
+     ],
+     "y": [
+      0.8,
+      0.3
+     ],
+     "rayon": 0.45,
+     "opacite": [
+      [
+       0,
+       0
+      ],
+      [
+       0.4,
+       0.6
+      ],
+      [
+       1,
+       0
+      ]
+     ],
+     "fusion": "ecran"
+    }
+   ]
+  },
+  {
+   "id": "lumiere-bleue",
+   "nom": "Lumière bleue",
+   "duree": 3,
+   "apercu": 0.5,
+   "place": false,
+   "couches": [
+    {
+     "type": "halo",
+     "couleur": "#3aa8ff",
+     "x": [
+      1.2,
+      -0.1
+     ],
+     "y": [
+      0.3,
+      0.6
+     ],
+     "rayon": 0.75,
+     "opacite": [
+      [
+       0,
+       0
+      ],
+      [
+       0.3,
+       0.8
+      ],
+      [
+       0.7,
+       0.7
+      ],
+      [
+       1,
+       0
+      ]
+     ],
+     "fusion": "ecran"
+    },
+    {
+     "type": "halo",
+     "couleur": "#c8f1ff",
+     "x": [
+      -0.2,
+      0.8
+     ],
+     "y": [
+      0.7,
+      0.2
+     ],
+     "rayon": 0.35,
+     "opacite": [
+      [
+       0,
+       0
+      ],
+      [
+       0.5,
+       0.6
+      ],
+      [
+       1,
+       0
+      ]
+     ],
+     "fusion": "ecran"
+    }
+   ]
+  },
+  {
+   "id": "barres",
+   "nom": "Barres cinéma",
+   "duree": 3,
+   "apercu": 0.5,
+   "place": false,
+   "couches": [
+    {
+     "type": "barres",
+     "couleur": "#000000",
+     "taille": [
+      [
+       0,
+       0
+      ],
+      [
+       0.12,
+       0.11
+      ],
+      [
+       0.88,
+       0.11
+      ],
+      [
+       1,
+       0
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "rideau",
+   "nom": "Rideau",
+   "duree": 1.2,
+   "apercu": 0.3,
+   "place": false,
+   "couches": [
+    {
+     "type": "barres",
+     "couleur": "#0b1a1d",
+     "taille": [
+      [
+       0,
+       0
+      ],
+      [
+       0.45,
+       0.5
+      ],
+      [
+       0.55,
+       0.5
+      ],
+      [
+       1,
+       0
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "battement",
+   "nom": "Battement",
+   "duree": 2,
+   "apercu": 0.08,
+   "place": false,
+   "couches": [
+    {
+     "type": "camera",
+     "zoom": [
+      [
+       0,
+       1
+      ],
+      [
+       0.08,
+       1.16
+      ],
+      [
+       0.25,
+       1
+      ],
+      [
+       0.33,
+       1.12
+      ],
+      [
+       0.5,
+       1
+      ],
+      [
+       0.58,
+       1.16
+      ],
+      [
+       0.75,
+       1
+      ],
+      [
+       0.83,
+       1.12
+      ],
+      [
+       1,
+       1
+      ]
+     ]
+    },
+    {
+     "type": "vignette",
+     "couleur": "#c01030",
+     "opacite": [
+      [
+       0,
+       0
+      ],
+      [
+       0.08,
+       0.5
+      ],
+      [
+       0.25,
+       0.1
+      ],
+      [
+       0.33,
+       0.4
+      ],
+      [
+       0.5,
+       0
+      ],
+      [
+       0.58,
+       0.5
+      ],
+      [
+       0.75,
+       0.1
+      ],
+      [
+       0.83,
+       0.4
+      ],
+      [
+       1,
+       0
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "vertige",
+   "nom": "Vertige",
+   "duree": 2,
+   "apercu": 0.3,
+   "place": false,
+   "couches": [
+    {
+     "type": "camera",
+     "zoom": [
+      [
+       0,
+       1
+      ],
+      [
+       0.5,
+       1.35
+      ],
+      [
+       1,
+       1
+      ]
+     ],
+     "rotation": [
+      [
+       0,
+       0
+      ],
+      [
+       0.25,
+       7
+      ],
+      [
+       0.75,
+       -7
+      ],
+      [
+       1,
+       0
+      ]
+     ]
+    },
+    {
+     "type": "decalage",
+     "force": [
+      [
+       0,
+       0
+      ],
+      [
+       0.5,
+       16
+      ],
+      [
+       1,
+       0
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "alerte",
+   "nom": "Alerte rouge",
+   "duree": 2,
+   "apercu": 0.12,
+   "place": false,
+   "couches": [
+    {
+     "type": "couleur",
+     "couleur": "#ff1a1a",
+     "opacite": [
+      [
+       0,
+       0
+      ],
+      [
+       0.12,
+       0.42
+      ],
+      [
+       0.25,
+       0
+      ],
+      [
+       0.37,
+       0.42
+      ],
+      [
+       0.5,
+       0
+      ],
+      [
+       0.62,
+       0.42
+      ],
+      [
+       0.75,
+       0
+      ],
+      [
+       0.87,
+       0.42
+      ],
+      [
+       1,
+       0
+      ]
+     ]
+    },
+    {
+     "type": "vignette",
+     "couleur": "#5a0000",
+     "opacite": 0.6
+    }
+   ]
+  },
+  {
+   "id": "impact",
+   "nom": "Gros impact",
+   "duree": 1.1,
+   "apercu": 0.22,
+   "place": true,
+   "couches": [
+    {
+     "type": "camera",
+     "zoom": [
+      [
+       0,
+       1.35
+      ],
+      [
+       0.3,
+       1
+      ],
+      [
+       1,
+       1
+      ]
+     ],
+     "secousse": [
+      [
+       0,
+       1
+      ],
+      [
+       0.5,
+       0.2
+      ],
+      [
+       1,
+       0
+      ]
+     ]
+    },
+    {
+     "type": "couleur",
+     "couleur": "#ffffff",
+     "opacite": [
+      [
+       0,
+       1
+      ],
+      [
+       0.14,
+       0
+      ],
+      [
+       1,
+       0
+      ]
+     ]
+    },
+    {
+     "type": "anneau",
+     "couleur": "#ffffff",
+     "rayon": [
+      0,
+      1
+     ],
+     "epaisseur": [
+      40,
+      2
+     ],
+     "opacite": [
+      1,
+      0
+     ],
+     "fusion": "lumiere"
+    },
+    {
+     "type": "particules",
+     "nombre": 60,
+     "forme": "trainee",
+     "couleurs": [
+      "#ffffff",
+      "#ffd27a"
+     ],
+     "depuis": "point",
+     "angle": 0,
+     "ouverture": 360,
+     "vitesse": [
+      500,
+      1200
+     ],
+     "gravite": 300,
+     "taille": [
+      3,
+      7
+     ],
+     "vie": [
+      0.4,
+      0.9
+     ],
+     "rafale": true,
+     "fusion": "lumiere"
+    },
+    {
+     "type": "son",
+     "son": "explosion"
+    }
+   ]
+  },
+  {
+   "id": "portail",
+   "nom": "Portail",
+   "duree": 2.4,
+   "apercu": 0.45,
+   "place": true,
+   "couches": [
+    {
+     "type": "anneau",
+     "couleur": "#8fd8e8",
+     "rayon": [
+      [
+       0,
+       0
+      ],
+      [
+       0.25,
+       0.26
+      ],
+      [
+       0.8,
+       0.28
+      ],
+      [
+       1,
+       0
+      ]
+     ],
+     "epaisseur": 26,
+     "opacite": 0.95,
+     "fusion": "lumiere"
+    },
+    {
+     "type": "anneau",
+     "couleur": "#ffffff",
+     "rayon": [
+      [
+       0,
+       0
+      ],
+      [
+       0.25,
+       0.26
+      ],
+      [
+       0.8,
+       0.28
+      ],
+      [
+       1,
+       0
+      ]
+     ],
+     "epaisseur": 8,
+     "opacite": 1,
+     "fusion": "lumiere"
+    },
+    {
+     "type": "halo",
+     "couleur": "#2f8bff",
+     "rayon": [
+      [
+       0,
+       0
+      ],
+      [
+       0.25,
+       0.5
+      ],
+      [
+       0.8,
+       0.5
+      ],
+      [
+       1,
+       0
+      ]
+     ],
+     "opacite": 0.7,
+     "fusion": "lumiere"
+    },
+    {
+     "type": "particules",
+     "nombre": 120,
+     "forme": "trainee",
+     "couleurs": [
+      "#8fd8e8",
+      "#ffffff"
+     ],
+     "depuis": "point",
+     "angle": 0,
+     "ouverture": 360,
+     "vitesse": [
+      240,
+      520
+     ],
+     "taille": [
+      3,
+      6
+     ],
+     "vie": [
+      0.4,
+      0.9
+     ],
+     "fusion": "lumiere"
+    }
+   ]
+  },
+  {
+   "id": "projecteur",
+   "nom": "Projecteur",
+   "duree": 3,
+   "apercu": 0.5,
+   "place": true,
+   "couches": [
+    {
+     "type": "vignette",
+     "couleur": "#000000",
+     "opacite": [
+      [
+       0,
+       0
+      ],
+      [
+       0.15,
+       0.95
+      ],
+      [
+       0.85,
+       0.95
+      ],
+      [
+       1,
+       0
+      ]
+     ],
+     "rayon": 0.32,
+     "x": 0.5,
+     "y": 0.5
+    }
+   ]
+  },
+  {
+   "id": "applaudir",
+   "nom": "Applaudissements",
+   "duree": 2.6,
+   "apercu": 0.5,
+   "place": false,
+   "couches": [
+    {
+     "type": "particules",
+     "nombre": 30,
+     "emoji": "👏",
+     "depuis": "bas",
+     "angle": -90,
+     "ouverture": 40,
+     "vitesse": [
+      260,
+      560
+     ],
+     "gravite": 160,
+     "taille": [
+      50,
+      96
+     ],
+     "vie": [
+      1.4,
+      2.4
+     ],
+     "tourne": 50
+    }
+   ]
+  }
+ ]
+}

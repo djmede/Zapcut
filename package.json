@@ -1,7 +1,7 @@
 {
   "name": "zapcut",
   "productName": "Zapcut",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "Le montage vidéo rapide pour les créateurs et leurs monteurs",
   "author": "mede",
   "private": true,
