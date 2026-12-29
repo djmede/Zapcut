@@ -123,11 +123,23 @@ sealed partial class Fenetre
     }
 
     /* ---------- réglages ---------- */
+    Action<MiseAJour.Etat>? voirMaj; string annoncee = "";
+    /// Affiche l'état des mises à jour, dans les réglages et sur leur bouton.
+    void SuivreMaj(MiseAJour.Etat m) => Dispatcher.BeginInvoke(() =>
+    {
+        voirMaj?.Invoke(m); bool neuf = m.Etape is "dispo" or "prete"; pastille.Visibility = neuf ? Visibility.Visible : Visibility.Collapsed; AutomationProperties.SetHelpText(reglages, neuf ? "Mise à jour disponible" : ""); if (m.Etape == "dispo" && annoncee != m.Suivante && voirMaj == null) { annoncee = m.Suivante; Dire($"Zapcut {m.Suivante} est disponible, dans les réglages"); }
+    });
+    /// Cherche une mise à jour peu après le démarrage. seul : pour l'essai de l'installateur, tout s'enchaîne sans clic.
+    internal async void SurveillerMaj(bool seul)
+    {
+        MiseAJour.Demarrer(); MiseAJour.Change += SuivreMaj; Closed += (_, _) => MiseAJour.Change -= SuivreMaj; if (seul) { await MiseAJour.Chercher(); await MiseAJour.Telecharger(); await InstallerMaj(); if (IsLoaded) { Console.WriteLine($"{MiseAJour.Ou}"); Environment.ExitCode = 3; Close(); } } else if (MiseAJour.Auto) { await Task.Delay(4000); if (IsLoaded) await MiseAJour.Chercher(); }
+    }
+    internal async Task InstallerMaj() { apercu.Pause(); vxStop?.Cancel(); arret?.Cancel(); Sauver(); if (await MiseAJour.Installer()) Close(); }
     internal void OuvrirReglages()
     {
         apercu.Pause(); var (ia, modele, prete) = Ia.Etat; if (ia == "") ia = "anthropic"; bool trouve = false; var travaille = new CancellationTokenSource(); TextBlock P(string t = "") => new() { Text = t, Foreground = Ui.C("dim"), FontSize = 15, TextWrapping = TextWrapping.Wrap, Margin = new(0, 0, 0, 14), LineHeight = 21 };
         var dit = P(prete ? $"Modèle actuel : {modele}" : ""); AutomationProperties.SetLiveSetting(dit, AutomationLiveSetting.Polite); var info = P(); string vide = prete ? "Clé déjà enregistrée" : "Colle ta clé ici"; var cle = Ui.Nom(new PasswordBox { Tag = vide }, "Clé API"); var choix = new ContentControl { Focusable = false }; ComboBox? modeles = null; ButtonBase ok = null!, efface = null!;
-        void Fermer() { travaille.Cancel(); cle.Clear(); FermerVoile(); Panneau(); } void Info() { var o = Ia.Offres.First(x => x.Id == ia); info.Text = o.Prix + " Avec une offre gratuite, le fournisseur peut réutiliser ce que tu envoies : évite pour une vidéo confidentielle."; } void Texte(string t) { ((TextBlock)ok.Content).Text = t; Ui.Nom(ok, t); } void Zero() { trouve = false; choix.Content = null; Texte("Vérifier la clé"); dit.Text = ""; Info(); }
+        void Fermer() { voirMaj = null; travaille.Cancel(); cle.Clear(); FermerVoile(); Panneau(); } void Info() { var o = Ia.Offres.First(x => x.Id == ia); info.Text = o.Prix + " Avec une offre gratuite, le fournisseur peut réutiliser ce que tu envoies : évite pour une vidéo confidentielle."; } void Texte(string t) { ((TextBlock)ok.Content).Text = t; Ui.Nom(ok, t); } void Zero() { trouve = false; choix.Content = null; Texte("Vérifier la clé"); dit.Text = ""; Info(); }
         ok = Ui.Btn("Vérifier la clé", async () =>
         {
             ok.IsEnabled = false; try
@@ -138,7 +150,11 @@ sealed partial class Fenetre
             catch (OperationCanceledException) { } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { dit.Text = x.Message; } finally { ok.IsEnabled = true; }
         }, "Fort"); efface = Ui.Btn("Effacer la clé", () => { try { Ia.Effacer(); efface!.Visibility = Visibility.Collapsed; cle.Clear(); cle.Tag = vide = "Colle ta clé ici"; Zero(); dit.Text = "Clé effacée de ce PC."; } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { dit.Text = "La clé n'a pas pu être effacée. Réessaie."; } }); efface.Visibility = prete ? Visibility.Visible : Visibility.Collapsed; cle.PasswordChanged += (_, _) => { cle.Tag = cle.SecurePassword.Length > 0 ? "" : vide; if (voile.Visibility == Visibility.Visible) Zero(); };
         var fermer = Ui.Btn("Fermer", Fermer); var lien = Ui.Btn("Créer une clé", () => Ouvrir(Ia.Offres.First(o => o.Id == ia).Page)); foreach (var b in new[] { fermer, lien, efface }) b.Background = Ui.C("hi"); Info(); var quoi = Liste("IA", Ia.Offres.Select(o => (o.Id, o.Nom)), ia, k => { ia = k; Zero(); }); static TextBlock H(string t) => new() { Text = t, FontSize = 22, FontWeight = FontWeights.Bold, Margin = new(0, 0, 0, 8) }; static UIElement Trait() => new Border { Height = 1, Background = Ui.C("hi"), Margin = new(0, 6, 0, 18) };
-        var pile = Ui.Pile(H("Mises à jour"), P("La recherche de mises à jour arrive à l'étape 7 de la version native."), Trait(), H("Ton IA"), P("Facultatif. Utilise ta propre clé : elle est chiffrée sur ce PC. Quand tu cliques sur « Monter avec mon IA », ta phrase, le contenu de ton montage et quelques images de tes vidéos sont envoyés au fournisseur choisi."), Etiquette("IA", quoi), Etiquette("Clé API", cle), info, choix, dit, Ui.Bts(ok, lien, efface), Trait(), Ui.Bts(fermer));
+        /* Mises à jour */
+        var ditMaj = P(); AutomationProperties.SetLiveSetting(ditMaj, AutomationLiveSetting.Polite); var jauge = Ui.Nom(new ProgressBar { Maximum = 100, Margin = new(0, 0, 0, 12) }, "Avancement de la mise à jour"); ButtonBase agir = null!, auto = null!; agir = Ui.Btn("Chercher une mise à jour", async () => { switch (MiseAJour.Ou.Etape) { case "dispo": await MiseAJour.Telecharger(); break; case "prete": await InstallerMaj(); break; default: await MiseAJour.Chercher(); break; } }, "Fort"); auto = Ui.Btn("Vérifier au démarrage", () => { MiseAJour.Auto = !MiseAJour.Auto; ((ToggleButton)auto).IsChecked = MiseAJour.Auto; }, appuye: MiseAJour.Auto);
+        void VoirMaj(MiseAJour.Etat m) { var v = $"Tu as la version {m.Version}."; ditMaj.Text = m.Etape switch { "off" or "erreur" => $"{v} {m.Message}", "cherche" => "Recherche en cours…", "derniere" => $"{v} C'est la plus récente.", "dispo" => $"La version {m.Suivante} est disponible. {v}", "telecharge" => $"Téléchargement de la version {m.Suivante} : {m.Pour} %", "prete" => $"La version {m.Suivante} est prête. Zapcut va se fermer, s'installer et se rouvrir avec ton montage.", _ => v }; jauge.Visibility = m.Etape == "telecharge" ? Visibility.Visible : Visibility.Collapsed; jauge.Value = m.Pour; var n = m.Etape switch { "dispo" => "Télécharger", "prete" => "Installer et redémarrer", _ => "Chercher une mise à jour" }; ((TextBlock)agir.Content).Text = n; Ui.Nom(agir, n); agir.IsEnabled = m.Etape is not ("off" or "cherche" or "telecharge"); }
+        voirMaj = VoirMaj; VoirMaj(MiseAJour.Ou); auto.Background = Ui.C("hi"); var maj = Ui.Pile(ditMaj, jauge, Ui.Bts(agir, auto));
+        var pile = Ui.Pile(H("Mises à jour"), maj, Trait(), H("Ton IA"), P("Facultatif. Utilise ta propre clé : elle est chiffrée sur ce PC. Quand tu cliques sur « Monter avec mon IA », ta phrase, le contenu de ton montage et quelques images de tes vidéos sont envoyés au fournisseur choisi."), Etiquette("IA", quoi), Etiquette("Clé API", cle), info, choix, dit, Ui.Bts(ok, lien, efface), Trait(), Ui.Bts(fermer));
         Voile(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Margin = new(20), Content = new Border { Background = Ui.C("up"), CornerRadius = new(20), Padding = new(22), Width = Math.Min(460, ActualWidth - 70), Child = pile } }, "#e6051719", fermer);
     }
 }

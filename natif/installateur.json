@@ -1,0 +1,25 @@
+{
+  "appId": "fr.djmede.zapcut",
+  "productName": "Zapcut",
+  "copyright": "Copyright © 2026 mede",
+  "directories": { "output": "dist/installateur" },
+  "win": { "icon": "desktop/icon.ico" },
+  "nsis": {
+    "oneClick": false,
+    "perMachine": false,
+    "allowToChangeInstallationDirectory": false,
+    "artifactName": "Zapcut-Setup.exe",
+    "shortcutName": "Zapcut",
+    "include": "natif/installateur.nsh",
+    "installerSidebar": "desktop/installer-cote.bmp",
+    "uninstallerSidebar": "desktop/installer-cote.bmp",
+    "installerHeader": "desktop/installer-entete.bmp",
+    "installerIcon": "desktop/icon.ico",
+    "uninstallerIcon": "desktop/icon.ico",
+    "installerLanguages": ["fr_FR"],
+    "language": "1036",
+    "deleteAppDataOnUninstall": false,
+    "packElevateHelper": false
+  },
+  "publish": { "provider": "github", "owner": "djmede", "repo": "zapcut" }
+}

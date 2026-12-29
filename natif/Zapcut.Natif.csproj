@@ -3,8 +3,14 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <RootNamespace>Zapcut</RootNamespace>
-    <AssemblyName>ZapcutNatif</AssemblyName>
-    <Version>0.0.1</Version>
+    <AssemblyName>Zapcut</AssemblyName>
+    <Version>0.7.0</Version>
+    <Product>Zapcut</Product>
+    <Company>mede</Company>
+    <Copyright>Copyright © 2026 mede</Copyright>
+    <Description>Le montage vidéo rapide pour les créateurs et leurs monteurs</Description>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <SatelliteResourceLanguages>fr</SatelliteResourceLanguages>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
@@ -28,4 +34,8 @@
     <None Include="../app/exemple.mp4" Link="exemple.mp4" CopyToOutputDirectory="PreserveNewest" />
     <None Include="musique/*.flac" Link="musique/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <!-- Les fichiers de débogage pèsent 130 Mo : ils ne partent pas chez les gens. -->
+  <Target Name="SansDebogage" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup><ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb'" /></ItemGroup>
+  </Target>
 </Project>

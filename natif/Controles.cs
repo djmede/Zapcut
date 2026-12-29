@@ -49,7 +49,7 @@ sealed class Curseur : Slider
 /// Les petites briques de l'interface.
 static class Ui
 {
-    public static readonly ResourceDictionary Style = (ResourceDictionary)Application.LoadComponent(new Uri("/ZapcutNatif;component/Style.xaml", UriKind.Relative));
+    public static readonly ResourceDictionary Style = (ResourceDictionary)Application.LoadComponent(new Uri("/Zapcut;component/Style.xaml", UriKind.Relative));
     public static readonly FontFamily Rubik = new(new Uri(Path.Combine(AppContext.BaseDirectory, "polices") + Path.DirectorySeparatorChar), "./#Rubik Light");
     public static Brush C(string k) => (Brush)Style[k]; public static Brush Hex(string h) { var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(h)); b.Freeze(); return b; }
     public static T Nom<T>(T e, string n) where T : DependencyObject { AutomationProperties.SetName(e, n); return e; }
