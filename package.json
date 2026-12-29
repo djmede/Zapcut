@@ -1,0 +1,36 @@
+{
+  "name": "zapcut",
+  "productName": "Zapcut",
+  "version": "0.1.0",
+  "description": "Éditeur vidéo très simple, avec ou sans IA",
+  "author": "djmede",
+  "private": true,
+  "main": "desktop/main.js",
+  "scripts": {
+    "start": "electron .",
+    "exe": "electron-builder --win nsis --x64 --publish never"
+  },
+  "build": {
+    "appId": "fr.djmede.zapcut",
+    "files": [
+      "index.html",
+      "desktop/**"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "icon": "desktop/icon.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "Zapcut-Setup.exe",
+      "shortcutName": "Zapcut"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  }
+}
