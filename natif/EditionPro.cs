@@ -69,6 +69,7 @@ public sealed partial class Edition
         var l = new List<double> { 0, Duree }; double s = 0; foreach (var c in S.Clips) l.Add(s += c.Duree); l.AddRange(Reperes); foreach (var k in Libres) foreach (var o in Liste(k)) { l.Add(Debut(o)); l.Add(Debut(o) + Long(o)); }
         return sens > 0 ? l.Where(x => x > T + .01).DefaultIfEmpty(Duree).Min() : l.Where(x => x < T - .01).DefaultIfEmpty(0).Max();
     }
-    /// Entendre une seule piste : coupe le son des autres, ou les rend toutes si elle était déjà seule.
-    public void Seule(string piste) => Agir(() => { string[] l = ["V1", "V2", "V3", "A1", "A2", "M", "FX"]; bool deja = !S.Piste(piste + "m") && l.All(k => k == piste || S.Piste(k + "m")); foreach (var k in l) S.Trk[k + "m"] = deja || k == piste ? 0 : 1; });
+    /// Entendre une seule piste, ou les rendre toutes : le même réglage que « Seul » dans la table de mixage.
+    public bool EstSeule(string piste) => S.Mix.GetValueOrDefault(piste + "s") > 0;
+    public void Seule(string piste) => Agir(() => { bool deja = EstSeule(piste); foreach (var k in S.Mix.Keys.Where(k => k.EndsWith('s')).ToList()) S.Mix.Remove(k); if (!deja) { S.Mix[piste + "s"] = 1; S.Trk.Remove(piste + "m"); } });
 }

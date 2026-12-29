@@ -68,7 +68,7 @@ sealed partial class Fenetre
     IEnumerable<MenuItem?> MenuPiste((string k, string n, string? genre, int h) r)
     {
         bool cache = r.k is "T" or "FX" || r.k[0] == 'V', son = r.k is not "T"; void B(string q) => Agir(() => e.S.Trk[q] = e.S.Piste(q) ? 0 : 1); var l = r.genre == null ? [] : SurPiste(r).ToList();
-        if (cache) yield return M("Cacher la piste", () => B(r.k + "h"), "", Oeil, coche: e.S.Piste(r.k + "h")); if (son) { yield return M("Couper le son", () => B(r.k + "m"), "", HautParleur, coche: e.S.Piste(r.k + "m")); yield return M("Écouter seulement cette piste", () => Faire(() => e.Seule(r.k)), "", DOnde); } yield return Sep;
+        if (cache) yield return M("Cacher la piste", () => B(r.k + "h"), "", Oeil, coche: e.S.Piste(r.k + "h")); if (son) { yield return M("Couper le son", () => B(r.k + "m"), "", HautParleur, coche: e.S.Piste(r.k + "m")); yield return M("Écouter seulement cette piste", () => Faire(() => e.Seule(r.k)), "", DOnde, coche: e.EstSeule(r.k)); } yield return Sep;
         if (r.genre != null) yield return M("Vider la piste", () => Agir(() => { var li = e.Liste(r.genre); foreach (var o in l) li.Remove(o); e.Sel = null; }), "", DPoubelle, l.Count > 0); else yield return M("Choisir la musique", () => Onglet("musique"), "", DNote);
     }
     IEnumerable<MenuItem?> MenuMusique() => [M("Choisir la musique", () => Onglet("musique"), "", DNote), M("Couper le son", () => Agir(() => e.S.Trk["Mm"] = e.S.Piste("Mm") ? 0 : 1), "", HautParleur, coche: e.S.Piste("Mm")), Sep, M("Enlever la musique", () => Agir(() => e.S.Music = "aucune"), "", DPoubelle)];

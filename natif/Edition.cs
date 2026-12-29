@@ -10,7 +10,7 @@ namespace Zapcut;
 /// Mêmes règles que « actions communes » de app/index.html, comparées par tests/actions.mjs.
 public sealed partial class Edition
 {
-    public Projet P = new(); public Montage S => P.S; public double T; public (string k, double id)? Sel; readonly List<string> passe = [], futur = []; (string k, string o)? copie;
+    public Projet P = new(); public Montage S => P.S; public double T; public (string k, double id)? Sel; readonly List<string> passe = [], futur = []; (string k, string o, Source? s)? copie;
     public bool PeutAnnuler => passe.Count > 0; public bool PeutRefaire => futur.Count > 0; public double Duree => S.Duree;
     /// La personne a choisi le format : le premier fichier ne le change plus.
     public bool FormatChoisi;
@@ -75,10 +75,10 @@ public sealed partial class Edition
     }
     List<Plan> Plage(double a, double b) { Couper(a); Couper(b); double s = 0; return [.. S.Clips.Where(c => { double m = s + c.Duree / 2; s += c.Duree; return m > a && m < b; })]; }
     public void Supprimer() { if (Choisi is { } o) Agir(() => { Liste(Sel!.Value.k).Remove(o); Sel = null; }); }
-    public bool Copier() { if (Choisi is not { } o) return false; copie = (Sel!.Value.k, Texte(o)); return true; }
+    public bool Copier() { if (Choisi is not { } o) return false; copie = (Sel!.Value.k, Texte(o), o is Plan p ? P.Src.GetValueOrDefault(p.Src) : null); return true; }
     public void Coller()
     {
-        if (copie is not { } c) return; var n = JsonSerializer.Deserialize(c.o, c.k switch { "fx" => typeof(Fx), "text" => typeof(Titre), _ => typeof(Plan) }, Json.Options)!; if (n is Fx f) f.Id = Id(); else ((Posable)n).Id = Id(); if (n is Plan { Src: var s } && !P.Src.ContainsKey(s)) return;
+        if (copie is not { } c) return; var n = JsonSerializer.Deserialize(c.o, c.k switch { "fx" => typeof(Fx), "text" => typeof(Titre), _ => typeof(Plan) }, Json.Options)!; if (n is Fx f) f.Id = Id(); else ((Posable)n).Id = Id(); if (n is Plan p) { if (c.s is not { } s) return; p.Src = P.Src.FirstOrDefault(x => x.Value == s).Key ?? NouvelleSource(s); } /* « s1 » est une autre vidéo dans un autre projet */
         Agir(() => { if (c.k == "clip") S.Clips.Insert(S.A(T) is { } a ? S.Clips.IndexOf(a.c) + 1 : S.Clips.Count, (Plan)n); else { Placer(n, T); Liste(c.k).Add(n); } Choisir(c.k, n); });
     }
     public void Dupliquer() { if (Choisi is not { } o) return; var k = Sel!.Value.k; Agir(() => { var n = Copie(o); if (k == "clip") S.Clips.Insert(S.Clips.IndexOf((Plan)o) + 1, (Plan)n); else { Placer(n, Debut(o) + Long(o)); Liste(k).Add(n); } Choisir(k, n); }); }

@@ -48,10 +48,13 @@ static partial class SousTitreur
         return x.Length == 0 || x.Max(Math.Abs) < .004 ? null : x;
     }
 
+    static volatile string? enCours;
+    /// Zapcut se ferme pendant une écoute : la fenêtre part parfois avant le ménage, et le son resterait sur le disque.
+    public static void Oublier() { for (int i = 0; enCours is { } d && Directory.Exists(d) && i < 20; i++) try { Directory.Delete(d, true); } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { Thread.Sleep(100); } }
     /// Fait écouter le son au moteur. Rend chaque mot avec son début et sa fin.
     public static async Task<List<(double a, double b, string t)>> Ecouter(Modele m, string langue, float[] son, Action<int> avance, CancellationToken stop)
     {
-        if (!Langues.Any(l => l.k == langue)) throw new IOException("Langue inconnue."); if (son.Length < 1600) throw new IOException("Cette vidéo est trop courte pour les sous-titres."); var d = Directory.CreateTempSubdirectory("zapcut-voix-").FullName; string f = Path.Combine(d, "son.wav"), res = Path.Combine(d, "mots");
+        if (!Langues.Any(l => l.k == langue)) throw new IOException("Langue inconnue."); if (son.Length < 1600) throw new IOException("Cette vidéo est trop courte pour les sous-titres."); var d = Directory.CreateTempSubdirectory("zapcut-voix-").FullName; enCours = d; string f = Path.Combine(d, "son.wav"), res = Path.Combine(d, "mots");
         try
         {
             await Task.Run(() => Wav(f, son), stop); var o = new ProcessStartInfo(Moteur, ["-m", m.Chemin, "-f", f, "-l", langue, "-t", Math.Clamp((Environment.ProcessorCount + 1) / 2, 1, 8).ToString(), "-ml", "1", "-sow", "-sns", "-oj", "-of", res, "-np", "-pp"]) { CreateNoWindow = true, UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true };
