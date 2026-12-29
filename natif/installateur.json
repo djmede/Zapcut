@@ -19,7 +19,8 @@
     "installerLanguages": ["fr_FR"],
     "language": "1036",
     "deleteAppDataOnUninstall": false,
-    "packElevateHelper": false
+    "packElevateHelper": false,
+    "preCompressedFileExtensions": []
   },
   "publish": { "provider": "github", "owner": "djmede", "repo": "zapcut" }
 }

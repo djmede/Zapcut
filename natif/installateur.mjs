@@ -1,5 +1,6 @@
 /* Fabrique dist/installateur/Zapcut-Setup.exe et latest.yml : node natif/installateur.mjs [version] [dossier] (après npm ci et node natif/ffmpeg.mjs).
    Même identité que la version Electron : elle la remplace au même endroit et ses mises à jour la trouvent.
+   preCompressedFileExtensions vide dans installateur.json : sinon l'outil retire les .mp4, et la 0.7.0 est sortie sans exemple.mp4.
    Le moteur livré doit venir de npm run moteur : le moteur officiel tout fait demande des fichiers Microsoft absents de certains PC. */
 import { execFileSync } from 'child_process'; import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url';
 const racine = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), but = path.join(racine, 'dist', 'natif'), projet = path.join(racine, 'natif', 'Zapcut.Natif.csproj');
