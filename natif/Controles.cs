@@ -67,8 +67,15 @@ static class Ui
     public static Flux Bts(params IEnumerable<UIElement> l) => Remplir(new Flux { Margin = new(0, 0, 0, 12) }, l);
     public static Flux Grille(double min, params IEnumerable<UIElement> l) => Remplir(new Flux { Min = min }, l);
     public static StackPanel Pile(params IEnumerable<UIElement> l) => Remplir(new StackPanel(), l);
-    public static TextBlock P(string t) => new() { Text = t, Foreground = C("dim"), FontSize = 15, TextWrapping = TextWrapping.Wrap, Margin = new(0, 0, 0, 10), LineHeight = 21 };
-    public static TextBlock H(string t, double taille = 16, bool haut = true) => new() { Text = t, FontSize = taille, FontWeight = FontWeights.Bold, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new(0, haut ? 18 : 0, 0, 8) };
-    public static System.Windows.Shapes.Path Icone(string d) => new() { Data = Geometry.Parse(d), Stroke = C("ink"), StrokeThickness = 2, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round };
-    public static FrameworkElement Icone22(params System.Windows.Shapes.Path[] p) { var c = Remplir(new Canvas { Width = 24, Height = 24 }, p); return new Viewbox { Width = 22, Height = 22, Child = c }; }
+    public static TextBlock P(string t) => new TextBlock { Text = t, Foreground = C("dim"), TextWrapping = TextWrapping.Wrap, Margin = new(0, 0, 0, 12), LineHeight = 20 }.Taille("tTexte");
+    public static TextBlock H(string t, double taille = 15, bool haut = true) => new() { Text = t, FontSize = taille, FontWeight = FontWeights.Medium, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new(0, haut ? 20 : 0, 0, 8) };
+    static TextBlock Taille(this TextBlock t, string cle) { t.SetResourceReference(TextBlock.FontSizeProperty, cle); return t; }
+    /// Un dessin au trait, de la couleur du texte qui l'entoure.
+    public static System.Windows.Shapes.Path Icone(string d) { var p = new System.Windows.Shapes.Path { Data = Geometry.Parse(d), StrokeThickness = 2, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round }; p.SetBinding(System.Windows.Shapes.Shape.StrokeProperty, new System.Windows.Data.Binding { Path = new(System.Windows.Documents.TextElement.ForegroundProperty), RelativeSource = System.Windows.Data.RelativeSource.Self }); return p; }
+    public static FrameworkElement Icone22(params System.Windows.Shapes.Path[] p) { var c = Remplir(new Canvas { Width = 24, Height = 24 }, p); return new Viewbox { Width = 18, Height = 18, Child = c }; }
+    /// Un bouton sans texte. Son nom s'affiche au survol, avec sa touche.
+    public static ButtonBase Ic(string dessin, string nom, Action f, bool? on = null, string touche = "") { var b = Btn(Icone22(Icone(dessin)), f, "Outil", on, nom); b.Width = 34; b.Padding = new(0); b.ToolTip = touche == "" ? nom : $"{nom} ({touche})"; ToolTipService.SetShowOnDisabled(b, true); return b; }
+    /// Des choix qui s'excluent, dans un même cadre.
+    public static Border Segments(params IEnumerable<ButtonBase> l) => Segments(new UniformGrid { Rows = 1 }, l);
+    public static Border Segments(Panel g, IEnumerable<ButtonBase> l) { foreach (var b in l) { b.Padding = new(7, 3, 7, 3); g.Children.Add(b); } return new() { Child = g, Background = C("noir"), CornerRadius = new(10), Padding = new(2), Margin = new(0, 0, 0, 12) }; }
 }

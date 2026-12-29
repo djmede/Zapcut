@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Windows;
@@ -16,7 +15,7 @@ sealed partial class Fenetre
     /// Une liste déroulante.
     static ComboBox Liste(string nom, IEnumerable<(string k, string n)> l, string choisi, Action<string> f)
     { var c = Ui.Nom(new ComboBox { ItemsSource = l.Select(x => new KeyValuePair<string, string>(x.k, x.n)).ToList(), DisplayMemberPath = "Value", SelectedValuePath = "Key" }, nom); c.SelectedValue = choisi; if (c.SelectedIndex < 0) c.SelectedIndex = 0; c.SelectionChanged += (_, _) => { if (c.SelectedValue is string k) f(k); }; return c; }
-    static UIElement Etiquette(string n, UIElement x) => Ui.Pile(new TextBlock { Text = n, FontSize = 14, Foreground = Ui.C("dim"), Margin = new(0, 0, 0, 4) }, x);
+    static UIElement Etiquette(string n, UIElement x) => Ui.Pile(new TextBlock { Text = n, FontSize = 13, Foreground = Ui.C("dim"), Margin = new(0, 4, 0, 6) }, x);
 
     /* ---------- sous-titres ---------- */
     string vxModele = "precis", vxLangue = "fr", vxTexte = ""; double vxPart; bool vxRefaire; CancellationTokenSource? vxStop; TextBlock? vxDit; ProgressBar? vxJauge; static string VxChoix => Path.Combine(Dossier, "voix.txt"); internal bool Ecoute => vxStop != null;
@@ -77,24 +76,19 @@ sealed partial class Fenetre
         var u = Ui.Nom(new TextBox { Tag = "https://…/effets.json" }, "Lien de la bibliothèque"); var p = Ui.Pile(Ui.P("Une bibliothèque contient seulement des réglages, jamais de programme : elle ne peut rien lancer sur ton PC."),
             Ui.Bts(Ui.Btn("Depuis un fichier", async () => { if (Demander(FiltreLib, false) is [var f]) await AjouterLib(() => Task.FromResult(Bibliotheques.Texte(f))); }, "Fort"), Ui.Btn("Modèle et mode d'emploi", () => Ecrire("Bibliothèque d'effets|*.json", "mes-premiers-effets.json", File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "effets", "modele.json"))))), u,
             Ui.Bts(Ui.Btn("Ajouter depuis ce lien", async () => await AjouterLib(() => u.Text.Trim() == "" ? throw new IOException("Colle un lien.") : Reseau.Lien(u.Text.Trim())))), Ui.P("Tu as des effets en vidéo sur fond noir (flammes, fumée, lumières) ? Ajoute-les comme une vidéo « Par-dessus », puis active « Fond noir transparent »."));
-        foreach (var b in p.Children.OfType<Flux>().SelectMany(f => f.Children.OfType<ButtonBase>()).Skip(1)) b.Background = Ui.C("hi"); return new Border { Background = Ui.C("up"), CornerRadius = new(14), Padding = new(12), Margin = new(0, 0, 0, 12), Child = p };
+        foreach (var b in p.Children.OfType<Flux>().SelectMany(f => f.Children.OfType<ButtonBase>()).Skip(1)) b.Background = Ui.C("hi"); return new Border { Background = Ui.C("up"), CornerRadius = new(10), Padding = new(12), Margin = new(0, 0, 0, 12), Child = p };
     }
     UIElement TitreLib(Bibliotheque l)
     {
-        if (l.Id == "zapcut") return Ui.H(l.Nom); var d = new DockPanel { Margin = new(0, 18, 0, 8) }; void B(string n, Action f) { var b = Ui.Btn(n, f, "Outil", nom: $"{n} : {l.Nom}"); b.Margin = new(6, 0, 0, 0); DockPanel.SetDock(b, Dock.Right); d.Children.Add(b); }
+        if (l.Id == "zapcut") return Ui.H(l.Nom); var d = new DockPanel { Margin = new(0, 20, 0, 8) }; void B(string n, Action f) { var b = Ui.Btn(n, f, "Outil", nom: $"{n} : {l.Nom}"); b.Margin = new(6, 0, 0, 0); DockPanel.SetDock(b, Dock.Right); d.Children.Add(b); }
         B("Retirer", () => { try { Bibliotheques.Retirer(l.Id); Dire("Bibliothèque retirée. Tes montages gardent leurs effets."); } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { Dire("Impossible de la retirer pour l'instant"); } Panneau(); }); B("Partager", () => Ecrire("Bibliothèque d'effets|*.json", l.Id + ".json", Bibliotheques.Ecrire(l, true))); var t = Ui.H(l.Nom, haut: false); t.Margin = new(0); d.Children.Add(t); return d;
     }
 
     /* ---------- l'IA de la personne ---------- */
-    CancellationTokenSource? arret; bool autre; string colle = ""; object? marque; readonly Dictionary<string, byte[]> planches = []; internal Action<string> Copier = Clipboard.SetText; internal Action<string> Ouvrir = u => Process.Start(new ProcessStartInfo(u) { UseShellExecute = true });
+    CancellationTokenSource? arret; object? marque; readonly Dictionary<string, byte[]> planches = []; internal Action<string> Ouvrir = u => Process.Start(new ProcessStartInfo(u) { UseShellExecute = true });
     IEnumerable<UIElement> ChoixIA()
     {
-        bool libre = travail == ""; var b = new List<UIElement> { Ui.Btn("Monter avec mon IA", async () => { if (Ia.Etat.Prete) await Monter(phrase, true); else OuvrirReglages(); }, "Fort").Si(libre), Ui.Btn("Monter sans IA", async () => await Monter(phrase)).Si(libre), Ui.Btn("Autre IA", () => { autre = !autre; Panneau(); }, appuye: autre).Si(libre) }; if (arret != null) b.Add(Ui.Btn("Arrêter", () => arret?.Cancel())); yield return Ui.Bts(b);
-        if (autre)
-        {
-            yield return Ui.P("1. Copie la demande et colle-la dans ChatGPT, Gemini ou une autre IA. 2. Colle sa réponse ici."); var t = Ui.Nom(new TextBox { Text = colle, Tag = "Colle ici la réponse de ton IA", TextWrapping = TextWrapping.Wrap, AcceptsReturn = true, MinHeight = 69, MaxHeight = 160, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, "Réponse de ton IA"); t.TextChanged += (_, _) => colle = t.Text; yield return t;
-            yield return Ui.Bts(Ui.Btn("Copier la demande", async () => await CopierDemande()).Si(libre), Ui.Btn("Monter avec cette réponse", async () => { if (Ia.Reponse(colle) is not { } r) { note = "Cette réponse n'est pas au bon format. Recopie-la en entier."; Panneau(); return; } await Travailler(async _ => await Executer(r.actes, r.note)); }, "Fort").Si(libre));
-        }
+        bool libre = travail == ""; var b = new List<UIElement> { Ui.Btn("Monter avec mon IA", async () => { if (Ia.Etat.Prete) await Monter(phrase, true); else OuvrirReglages(); }, "Fort").Si(libre), Ui.Btn("Monter sans IA", async () => await Monter(phrase)).Si(libre) }; if (arret != null) b.Add(Ui.Btn("Arrêter", () => arret?.Cancel())); yield return Ui.Bts(b);
         var dit = Ui.P(travail != "" ? travail : note != "" ? note : Ia.Etat.Prete ? "« Mon IA » utilise ta clé. Elle reçoit ta phrase, le contenu de ton montage (textes et sous-titres compris) et quelques images de tes vidéos." : "Pour « Mon IA », ajoute d'abord ta clé (certaines sont gratuites). Sinon, monte sans IA."); AutomationProperties.SetLiveSetting(dit, AutomationLiveSetting.Polite); yield return dit;
         if (libre && marque != null && e.Repere == marque) yield return Ui.Bts(Ui.Btn("Revenir en arrière", () => { Sauter(e.Annuler); marque = null; note = "C'est annulé : ton montage est comme avant."; Panneau(); }));
     }
@@ -116,12 +110,6 @@ sealed partial class Fenetre
         if (e.P != p) return; apercu.Pause(); var avant = e.Repere; note = e.Finir(actes, dit); zoom = 0; if (e.Repere == avant) return; marque = e.Repere; if (!A("subtitles")) return; var m = SousTitreur.Modeles.First(x => x.Id == vxModele);
         if (!SousTitreur.Present || !m.Pret) { note += " Pour les sous-titres, va dans l'onglet Texte : il faut d'abord télécharger leur IA."; return; } travail = "J'écris les sous-titres…"; using (stop.Register(() => vxStop?.Cancel())) note += " " + await SousTitres(true);
     }
-    async Task CopierDemande()
-    {
-        if (phrase.Trim() == "") { note = "Écris ta demande en haut."; Panneau(); return; } string? q = null; await Travailler(async stop => { foreach (var k in e.Utilises) await Regarder(k, stop); q = e.Demande(phrase.Trim(), null, Vus()); }); if (q == null) return;
-        try { Copier(q); Dire("Demande copiée"); } catch (ExternalException) { colle = q; Panneau(); Dire("Copie le texte affiché, puis remplace-le par la réponse"); }
-    }
-
     /* ---------- réglages ---------- */
     Action<MiseAJour.Etat>? voirMaj; string annoncee = "";
     /// Affiche l'état des mises à jour, dans les réglages et sur leur bouton.
@@ -149,12 +137,12 @@ sealed partial class Fenetre
             }
             catch (OperationCanceledException) { } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { dit.Text = x.Message; } finally { ok.IsEnabled = true; }
         }, "Fort"); efface = Ui.Btn("Effacer la clé", () => { try { Ia.Effacer(); efface!.Visibility = Visibility.Collapsed; cle.Clear(); cle.Tag = vide = "Colle ta clé ici"; Zero(); dit.Text = "Clé effacée de ce PC."; } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { dit.Text = "La clé n'a pas pu être effacée. Réessaie."; } }); efface.Visibility = prete ? Visibility.Visible : Visibility.Collapsed; cle.PasswordChanged += (_, _) => { cle.Tag = cle.SecurePassword.Length > 0 ? "" : vide; if (voile.Visibility == Visibility.Visible) Zero(); };
-        var fermer = Ui.Btn("Fermer", Fermer); var lien = Ui.Btn("Créer une clé", () => Ouvrir(Ia.Offres.First(o => o.Id == ia).Page)); foreach (var b in new[] { fermer, lien, efface }) b.Background = Ui.C("hi"); Info(); var quoi = Liste("IA", Ia.Offres.Select(o => (o.Id, o.Nom)), ia, k => { ia = k; Zero(); }); static TextBlock H(string t) => new() { Text = t, FontSize = 22, FontWeight = FontWeights.Bold, Margin = new(0, 0, 0, 8) }; static UIElement Trait() => new Border { Height = 1, Background = Ui.C("hi"), Margin = new(0, 6, 0, 18) };
+        var fermer = Ui.Btn("Fermer", Fermer); var lien = Ui.Btn("Créer une clé", () => Ouvrir(Ia.Offres.First(o => o.Id == ia).Page)); foreach (var b in new[] { fermer, lien, efface }) b.Background = Ui.C("hi"); Info(); var quoi = Liste("IA", Ia.Offres.Select(o => (o.Id, o.Nom)), ia, k => { ia = k; Zero(); }); static TextBlock H(string t) => new() { Text = t, FontSize = 17, FontWeight = FontWeights.Medium, Margin = new(0, 0, 0, 8) }; static UIElement Trait() => new Border { Height = 1, Background = Ui.C("hi"), Margin = new(0, 6, 0, 18) };
         /* Mises à jour */
         var ditMaj = P(); AutomationProperties.SetLiveSetting(ditMaj, AutomationLiveSetting.Polite); var jauge = Ui.Nom(new ProgressBar { Maximum = 100, Margin = new(0, 0, 0, 12) }, "Avancement de la mise à jour"); ButtonBase agir = null!, auto = null!; agir = Ui.Btn("Chercher une mise à jour", async () => { switch (MiseAJour.Ou.Etape) { case "dispo": await MiseAJour.Telecharger(); break; case "prete": await InstallerMaj(); break; default: await MiseAJour.Chercher(); break; } }, "Fort"); auto = Ui.Btn("Vérifier au démarrage", () => { MiseAJour.Auto = !MiseAJour.Auto; ((ToggleButton)auto).IsChecked = MiseAJour.Auto; }, appuye: MiseAJour.Auto);
-        void VoirMaj(MiseAJour.Etat m) { var v = $"Tu as la version {m.Version}."; ditMaj.Text = m.Etape switch { "off" or "erreur" => $"{v} {m.Message}", "cherche" => "Recherche en cours…", "derniere" => $"{v} C'est la plus récente.", "dispo" => $"La version {m.Suivante} est disponible. {v}", "telecharge" => $"Téléchargement de la version {m.Suivante} : {m.Pour} %", "prete" => $"La version {m.Suivante} est prête. Zapcut va se fermer, s'installer et se rouvrir avec ton montage.", _ => v }; jauge.Visibility = m.Etape == "telecharge" ? Visibility.Visible : Visibility.Collapsed; jauge.Value = m.Pour; var n = m.Etape switch { "dispo" => "Télécharger", "prete" => "Installer et redémarrer", _ => "Chercher une mise à jour" }; ((TextBlock)agir.Content).Text = n; Ui.Nom(agir, n); agir.IsEnabled = m.Etape is not ("off" or "cherche" or "telecharge"); }
+        void VoirMaj(MiseAJour.Etat m) { var v = $"Tu as la version {m.Version}."; ditMaj.Text = m.Etape switch { "off" or "erreur" => $"{v} {m.Message}", "cherche" => "Recherche en cours…", "derniere" => $"{v} C'est la plus récente.", "dispo" => $"La version {m.Suivante} est disponible. {v}", "telecharge" => $"Téléchargement de la version {m.Suivante} : {m.Pour} %", "prete" => $"La version {m.Suivante} est prête. Zapcut va se fermer, s'installer et se rouvrir. Tes projets sont gardés.", _ => v }; jauge.Visibility = m.Etape == "telecharge" ? Visibility.Visible : Visibility.Collapsed; jauge.Value = m.Pour; var n = m.Etape switch { "dispo" => "Télécharger", "prete" => "Installer et redémarrer", _ => "Chercher une mise à jour" }; ((TextBlock)agir.Content).Text = n; Ui.Nom(agir, n); agir.IsEnabled = m.Etape is not ("off" or "cherche" or "telecharge"); }
         voirMaj = VoirMaj; VoirMaj(MiseAJour.Ou); auto.Background = Ui.C("hi"); var maj = Ui.Pile(ditMaj, jauge, Ui.Bts(agir, auto));
         var pile = Ui.Pile(H("Mises à jour"), maj, Trait(), H("Ton IA"), P("Facultatif. Utilise ta propre clé : elle est chiffrée sur ce PC. Quand tu cliques sur « Monter avec mon IA », ta phrase, le contenu de ton montage et quelques images de tes vidéos sont envoyés au fournisseur choisi."), Etiquette("IA", quoi), Etiquette("Clé API", cle), info, choix, dit, Ui.Bts(ok, lien, efface), Trait(), Ui.Bts(fermer));
-        Voile(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Margin = new(20), Content = new Border { Background = Ui.C("up"), CornerRadius = new(20), Padding = new(22), Width = Math.Min(460, ActualWidth - 70), Child = pile } }, "#e6051719", fermer);
+        Voile(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Margin = new(20), Content = new Border { Background = Ui.C("up"), CornerRadius = new(14), Padding = new(24), Width = Math.Min(460, ActualWidth - 70), Child = pile } }, "#d90a0b0c", fermer);
     }
 }

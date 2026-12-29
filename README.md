@@ -18,11 +18,14 @@ Sur PC, avec Node et le SDK .NET 10 : `npm ci`, `npm run moteur` (il faut cmake 
 
 ## Ce qu'il sait faire
 
-- Deux modes avec les mêmes outils : **Simple** (gros boutons) et **Pro** (logiciel classique : médias, aperçu, réglages, timeline)
+- Écran des projets : reprendre un montage, chercher, renommer, dupliquer, ou partir d'une vidéo, d'un format ou de l'exemple
+- Deux modes avec les mêmes outils : **Simple** (l'essentiel, facile d'accès) et **Pro** (logiciel classique : médias, aperçu, réglages, timeline)
 - Plusieurs pistes : image dans l'image, sons, texte, effets
 - Images clés : position, échelle, rotation, opacité
 - Sous-titres automatiques, mot par mot, faits sur le PC sans envoyer la vidéo ; couper une phrase coupe aussi la vidéo
-- Table de mixage : volume et niveau de chaque piste, musique qui baisse quand on parle
+- Clic droit sur la timeline : couper, copier, coller, dupliquer, couper le son, vitesse, arrêt sur image, changer de piste, transitions, repères…
+- Table des couleurs : lumière, contraste, saturation et flou, copiés sur tous les plans d'un clic ; lecture en boucle, plein écran avec les outils
+- Table de mixage : volume, niveau, graves, aigus, côté, piste seule et voix claire pour chaque piste ; musique qui baisse quand on parle
 - Coupe des silences en un clic
 - Lumière, contraste, saturation, flou, fondus
 - Couper, ralentir, accélérer, déplacer et dupliquer des plans (vidéos et photos)
@@ -40,8 +43,7 @@ Sur PC, avec Node et le SDK .NET 10 : `npm ci`, `npm run moteur` (il faut cmake 
 
 L'application ne fournit pas d'IA : chaque utilisateur apporte la sienne.
 
-- **Autre IA** : copier la demande dans ChatGPT, Gemini, etc., puis coller la réponse.
-- **Mon IA** : dans la version Windows, avec sa propre clé (Claude, ChatGPT, Gemini, Mistral ou OpenRouter), chiffrée sur le PC. L'IA peut modifier tout le montage ; on peut l'arrêter, et annuler tout ce qu'elle a fait d'un seul clic.
+- **Mon IA** : avec sa propre clé (Claude, ChatGPT, Gemini, Mistral ou OpenRouter), chiffrée sur le PC. L'IA peut modifier tout le montage ; on peut l'arrêter, et annuler tout ce qu'elle a fait d'un seul clic.
 
 ## Limites actuelles
 

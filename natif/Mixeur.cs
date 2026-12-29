@@ -8,8 +8,10 @@ public sealed class Mixeur : IDisposable
     const int Hz = LecteurSon.Hz, Bloc = 512; static readonly string[] Voies = ["V1", "V2", "V3", "A1", "A2", "FX", "M", "G"];
     /// Un extrait à jouer. Ouvrir prépare la lecture sur un autre fil, un peu avant son tour.
     sealed class Voix { public int Voie; public long Debut, Fin; public required Func<double, double> Gain; public required Func<Func<Span<float>, int>> Ouvrir; public Task<Func<Span<float>, int>>? Prete; public bool Finie; }
+    /// Ce que veut la table de mixage. Remplacé d'un bloc : la lecture ne voit jamais un réglage à moitié changé.
+    sealed record Reglages(float[] Vol, float[] Cote, double[] Grave, double[] Aigu, double[] Voix, double Reste);
     readonly Projet p; readonly List<Voix> voix = []; readonly Dictionary<string, Stack<LecteurSon>> libres = []; readonly List<LecteurSon> ouverts = []; readonly double depart, duree;
-    readonly float[][] bus = [.. Voies.Select(_ => new float[Bloc * 2])]; readonly float[] tmp = new float[Bloc * 2], bloc = new float[Bloc * 2]; float[] vol = new float[8]; volatile float[] voulus = new float[8]; volatile bool duck; readonly float[] pic = new float[5]; readonly Limiteur lim = new(); long pos; int suivante, reste; double baisse = 1;
+    readonly float[][] bus = [.. Voies.Select(_ => new float[Bloc * 2])]; readonly float[] tmp = new float[Bloc * 2], bloc = new float[Bloc * 2]; float[] vol, cote; volatile Reglages voulus = null!; readonly Chaine?[] chaines = new Chaine?[7]; readonly float[] pic = new float[5]; readonly Limiteur lim = new(); long pos; int suivante, reste; double baisse = 1;
     /// Le premier fichier dont le son n'a pas pu être lu, sinon null.
     public volatile string? Erreur;
     /// Le plus fort de chaque voie depuis la dernière lecture, pour les niveaux de la table de mixage.
@@ -17,7 +19,7 @@ public sealed class Mixeur : IDisposable
 
     public Mixeur(Projet p, double depart = 0)
     {
-        this.p = p; this.depart = depart; var S = p.S; duree = S.Duree; Regler(); vol = voulus; double s = 0;
+        this.p = p; this.depart = depart; var S = p.S; duree = S.Duree; Regler(); (vol, cote) = (voulus.Vol, voulus.Cote); double s = 0;
         foreach (var c in S.Clips) { Extrait(c, s, 0); s += c.Duree; } foreach (var o in S.Over) Extrait(o, o.T!.Value, o.N == 2 ? 2 : 1); foreach (var o in S.Aud) Extrait(o, o.T!.Value, o.N == 2 ? 4 : 3);
         if (!S.Piste("FXh")) foreach (var f in S.Fx) foreach (var (type, t) in Bruits(f)) if (t >= depart - 1e-9 && t < duree) { double[] b = Son(type, f.Power, f.Seed); int i = 0; Ajouter(5, t, t + b.Length / (double)Hz, _ => 1, () => x => { int n = Math.Min(x.Length / 2, b.Length - i); for (int j = 0; j < n; j++) x[2 * j] = x[2 * j + 1] = (float)b[i + j]; i += n; return n * 2; }); }
         var m = S.Music switch { "aucune" => null, "perso" => p.Perso, _ => Path.Combine(AppContext.BaseDirectory, "musique", S.Music + ".flac") };
@@ -26,7 +28,11 @@ public sealed class Mixeur : IDisposable
         voix.Sort((a, b) => a.Debut.CompareTo(b.Debut)); Span<float> z = stackalloc float[Limiteur.Retard * 2]; Lire(z); /* le limiteur retarde de 6 ms : l'image et le son restent ensemble */
     }
     /// Reprend les volumes du projet. À appeler sur le fil de la fenêtre, même pendant la lecture.
-    public void Regler() { var S = p.S; voulus = [.. Voies.Select(k => k != "G" && S.Piste(k + "m") ? 0 : (float)(k == "M" ? S.Mvol : S.Mix.GetValueOrDefault(k, 1)))]; duck = S.Duck; }
+    public void Regler()
+    {
+        var S = p.S; double M(string k) => S.Mix.GetValueOrDefault(k, 0); var sept = Voies[..7]; bool seul = sept.Any(k => M(k + "s") > 0);
+        voulus = new([.. Voies.Select(k => k != "G" && (S.Piste(k + "m") || seul && M(k + "s") <= 0) ? 0 : (float)(k == "M" ? S.Mvol : S.Mix.GetValueOrDefault(k, 1)))], [.. sept.Select(k => (float)M(k + "p"))], [.. sept.Select(k => M(k + "b"))], [.. sept.Select(k => M(k + "a"))], [.. sept.Select(k => M(k + "v"))], S.Duck ? S.Mix.GetValueOrDefault("D", .25) : 1);
+    }
 
     void Ajouter(int voie, double t, double fin, Func<double, double> gain, Func<Func<Span<float>, int>> ouvrir) { long a = (long)Math.Round((t - depart) * Hz), b = (long)Math.Round((fin - depart) * Hz); if (b > 0) voix.Add(new() { Voie = voie, Debut = Math.Max(0, a), Fin = b, Gain = gain, Ouvrir = ouvrir }); }
     void Extrait(Plan o, double t, int voie)
@@ -64,11 +70,12 @@ public sealed class Mixeur : IDisposable
         actives.RemoveAll(v => v.Finie); var but = voulus; bool parle = false; Array.Clear(bloc);
         for (int k = 0; k < 7; k++)
         {
-            var d = bus[k]; float g = vol[k], dg = (but[k] - g) / Bloc, m = 0; for (int j = 0; j < Bloc; j++, g += dg) { d[2 * j] *= g; d[2 * j + 1] *= g; m = Math.Max(m, Math.Abs(d[2 * j] + d[2 * j + 1]) / 2); }
-            if (m > Niveaux[k]) Niveaux[k] = m; if (k < 5) { parle |= Math.Max(m, pic[k]) > .045; pic[k] = m; } if (k == 6) { double c = duck && parle ? .25 : 1, e = 1 - Math.Exp(-1 / ((c < 1 ? .06 : .45) * Hz)); for (int j = 0; j < Bloc; j++) { baisse += (c - baisse) * e; d[2 * j] *= (float)baisse; d[2 * j + 1] *= (float)baisse; } }
+            var d = bus[k]; if (chaines[k] != null || but.Grave[k] != 0 || but.Aigu[k] != 0 || but.Voix[k] != 0) (chaines[k] ??= new()).Passer(d, but.Grave[k], but.Aigu[k], but.Voix[k]); float g = vol[k], dg = (but.Vol[k] - g) / Bloc, m = 0; for (int j = 0; j < Bloc; j++, g += dg) { d[2 * j] *= g; d[2 * j + 1] *= g; m = Math.Max(m, Math.Abs(d[2 * j] + d[2 * j + 1]) / 2); }
+            if (m > Niveaux[k]) Niveaux[k] = m; if (k < 5) { parle |= Math.Max(m, pic[k]) > .045; pic[k] = m; } if (k == 6) { double c = parle ? but.Reste : 1, e = 1 - Math.Exp(-1 / ((c < 1 ? .06 : .45) * Hz)); for (int j = 0; j < Bloc; j++) { baisse += (c - baisse) * e; d[2 * j] *= (float)baisse; d[2 * j + 1] *= (float)baisse; } }
+            if (cote[k] != 0 || but.Cote[k] != 0) { float q = cote[k], dq = (but.Cote[k] - q) / Bloc; for (int j = 0; j < Bloc; j++, q += dq) { d[2 * j] *= Math.Min(1, 1 - q); d[2 * j + 1] *= Math.Min(1, 1 + q); } }
             for (int j = 0; j < d.Length; j++) bloc[j] += d[j];
         }
-        { float g = vol[7], dg = (but[7] - g) / Bloc; for (int j = 0; j < Bloc; j++, g += dg) { bloc[2 * j] *= g; bloc[2 * j + 1] *= g; Niveaux[7] = Math.Max(Niveaux[7], Math.Abs(bloc[2 * j] + bloc[2 * j + 1]) / 2); } } vol = but; lim.Passer(bloc); pos += Bloc;
+        { float g = vol[7], dg = (but.Vol[7] - g) / Bloc; for (int j = 0; j < Bloc; j++, g += dg) { bloc[2 * j] *= g; bloc[2 * j + 1] *= g; Niveaux[7] = Math.Max(Niveaux[7], Math.Abs(bloc[2 * j] + bloc[2 * j + 1]) / 2); } } (vol, cote) = (but.Vol, but.Cote); lim.Passer(bloc); pos += Bloc;
     }
     readonly List<Voix> actives = [];
     public void Dispose() { foreach (var v in actives) try { v.Prete?.Wait(); } catch (AggregateException) { } foreach (var l in ouverts) l.Dispose(); ouverts.Clear(); }

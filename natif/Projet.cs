@@ -44,7 +44,7 @@ public sealed class Montage
 {
     public string Ratio { get; set; } = "16:9"; public string Look { get; set; } = "aucun"; public string Music { get; set; } = "aucune"; public double Mvol { get; set; } = .6; public bool Duck { get; set; } public bool Hd { get; set; }
     public List<Plan> Clips { get; set; } = []; public List<Plan> Over { get; set; } = []; public List<Plan> Aud { get; set; } = []; public List<Fx> Fx { get; set; } = []; public List<Titre> Texts { get; set; } = []; public StyleSub Sub { get; set; } = new();
-    public Dictionary<string, int> Trk { get; set; } = []; public Dictionary<string, double> Mix { get; set; } = [];
+    public Dictionary<string, int> Trk { get; set; } = []; public Dictionary<string, double> Mix { get; set; } = []; public List<double>? Marques { get; set; }
     public bool Piste(string k) => Trk.GetValueOrDefault(k) != 0;
     [JsonIgnore] public double Duree => new[] { Clips.Sum(c => c.Duree) }.Concat(Over.Concat(Aud).Select(o => o.T!.Value + o.Duree)).Max();
     [JsonIgnore] public (int L, int H) Taille { get { var (l, h) = Ratio switch { "9:16" => (720, 1280), "1:1" => (900, 900), _ => (1280, 720) }; return Hd ? (l * 3 / 2, h * 3 / 2) : (l, h); } }
@@ -61,6 +61,8 @@ public sealed partial class Projet
     public static Projet Depart() => new() { S = new() { Music = "energie", Clips = [new() { Src = "demo", Out = 2.6 }, new() { Src = "demo", In = 2.6, Out = 3.3, Speed = .4 }, new() { Src = "demo", In = 3.3, Out = 8 }], Fx = [new() { Id = new Titre().Id, Seed = 11, Type = "zoom", T = 2.4, D = 1.7, Power = .7, X = .45, Y = .4 }, new() { Id = new Titre().Id, Seed = 12, Type = "explosion", T = 4.5, D = 1.9, X = .24, Y = .76 }, new() { Id = new Titre().Id, Seed = 13, Type = "eclair", T = 7.1, D = .7, X = .72, Y = .74 }], Texts = [new() { Text = "PLEIN GAZ", T = 2.8, D = 1.6, Y = .2, Color = "#ffd27a" }] } };
     [GeneratedRegex("^s[0-9]+\\z")] private static partial Regex CleSrc();
     static readonly string[] Pistes = ["Th", "FXh", "V1h", "V2h", "V3h", "V1m", "V2m", "V3m", "A1m", "A2m", "Mm", "FXm"], Voies = ["V1", "V2", "V3", "A1", "A2", "FX", "G"];
+    /// Les réglages de la table de mixage, avec leurs bornes : volume, côté (p), graves (b), aigus (a), voix claire (v), seul (s), et ce qui reste de la musique quand on parle (D).
+    static readonly (string k, double normal, double min, double max)[] Mixage = [.. Voies.Select(k => (k, 1.0, 0.0, 1.5)), .. Voies.Where(k => k != "G").Append("M").SelectMany(k => new[] { (k + "p", 0.0, -1.0, 1.0), (k + "b", 0, -12, 12), (k + "a", 0, -12, 12), (k + "v", 0, 0, 1), (k + "s", 0, 0, 1) }), ("D", .25, 0, .8)];
 
     /// Ouvre un projet. « reseau » demande l'accord avant de toucher un fichier d'un autre ordinateur ; null si la personne refuse.
     public static Projet? Ouvrir(string fichier, Func<IReadOnlyList<string>, bool> reseau)
@@ -103,7 +105,8 @@ public sealed partial class Projet
         return new()
         {
             Over = Ext("over", false), Aud = Ext("aud", true), Trk = Pistes.ToDictionary(k => k, k => trk.Champ(k).Vrai() ? 1 : 0), Hd = o.Champ("hd").Vrai(), Ratio = o.Champ("ratio").Parmi("16:9", "9:16", "1:1"), Look = o.Champ("look").Parmi("aucun", "cinema", "chaud", "froid", "nb", "retro"),
-            Music = mu == "perso" && !perso ? "aucune" : mu, Mvol = o.Champ("mvol").Num(.6, 0, 1.5), Duck = o.Champ("duck").Vrai(), Mix = Voies.Where(k => mix.Champ(k).ValueKind != JsonValueKind.Undefined).ToDictionary(k => k, k => mix.Champ(k).Num(1, 0, 1.5)),
+            Music = mu == "perso" && !perso ? "aucune" : mu, Mvol = o.Champ("mvol").Num(.6, 0, 1.5), Duck = o.Champ("duck").Vrai(), Mix = Mixage.Where(r => mix.Champ(r.k).ValueKind != JsonValueKind.Undefined).ToDictionary(r => r.k, r => mix.Champ(r.k).Num(r.normal, r.min, r.max)),
+            Marques = o.Champ("marques").Liste().Take(500).Select(m => m.Num(-1, -1, 1e5)).Where(m => m >= 0).Order().ToList() is { Count: > 0 } ma ? ma : null,
             Clips = [.. o.Champ("clips").Liste().Where(c => De(c) is { Genre: not "audio" }).Select(c => { var q = P(c, De(c)!.Duree); q.Vol = c.Champ("vol").Num(1, 0, 1); q.Fit = c.Champ("fit").Parmi("", "entier"); return q; })],
             Fx = [.. o.Champ("fx").Liste().Where(f => f.Champ("type").Texte() is { } k && Catalogue.Fx.ContainsKey(k)).Select(f => new Fx { Id = new Titre().Id, Seed = (f.Champ("seed").Vrai() ? f.Champ("seed") : f.Champ("id")).Num(1, 1, 1e12), Type = f.Champ("type").Texte()!, T = f.Champ("t").Num(0, 0, 1e5), D = f.Champ("d").Num(1, .1, 1e5), Power = f.Champ("power").Num(1, .2, 2), Tr = f.Champ("tr").Vrai() ? 1 : 0, X = f.Champ("x").Num(.5, 0, 1), Y = f.Champ("y").Num(.6, 0, 1) })],
             Sub = new() { Style = sub.Champ("style").Parmi("surligne", "boite", "mot", "simple"), Color = sub.Champ("color").Coul("#ffd27a"), Size = sub.Champ("size").Num(1, .4, 2), Y = sub.Champ("y").Num(.78, .05, .95), Maj = sub.Champ("maj").Vrai(), Long = sub.Champ("long").Vrai() },

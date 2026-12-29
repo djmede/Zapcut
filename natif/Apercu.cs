@@ -38,7 +38,7 @@ sealed class LecteurPlan
 sealed class Apercu : Border
 {
     readonly Edition e; FrameworkElement ecran = null!; readonly Dictionary<double, LecteurPlan> couches = []; readonly Dictionary<string, SKImage> photos = []; Mixeur? mix; double depart; readonly Stopwatch montre = new(); WaveOut? sortie; SKImage? demo; double td = -1; SKSurface? toile; Cx? dessin; GRRecordingContext? carte; (int, int) taille;
-    public bool Joue { get; private set; } public Action? Avance, Etat; readonly List<double> ecarts = []; long avant; int neuves; public int Images { get; private set; }
+    public bool Joue { get; private set; } public bool EnBoucle; public Action? Avance, Etat; readonly List<double> ecarts = []; long avant; int neuves; public int Images { get; private set; }
 
     public Apercu(Edition e, bool cpu)
     {
@@ -80,7 +80,7 @@ sealed class Apercu : Border
         if (!Joue) return; double d = e.Duree;
         /* Le son donne l'heure quand il y en a un : l'image le suit et ne se décale pas. */
         e.T = depart + (sortie != null ? sortie.GetPosition() / (double)(LecteurSon.Hz * 8) : montre.Elapsed.TotalSeconds);
-        if (e.T >= d) { e.T = Math.Max(0, d - .001); Pause(); } Suivre(false); ecran.InvalidateVisual(); Avance?.Invoke();
+        if (e.T >= d) { e.T = Math.Max(0, d - .001); Pause(); if (EnBoucle) { Lire(); return; } } Suivre(false); ecran.InvalidateVisual(); Avance?.Invoke();
     }
     (SKImage, bool)? Image(Plan o, double t)
     {
@@ -90,7 +90,7 @@ sealed class Apercu : Border
     }
     void Peindre(SKSurface s, int w, int h)
     {
-        var c = s.Canvas; c.Clear(new SKColor(7, 28, 31)); double d = e.Duree; if (Joue) { long n = Stopwatch.GetTimestamp(); if (avant != 0) ecarts.Add(Stopwatch.GetElapsedTime(avant, n).TotalMilliseconds); avant = n; } Images++;
+        var c = s.Canvas; c.Clear(new SKColor(13, 14, 15)); double d = e.Duree; if (Joue) { long n = Stopwatch.GetTimestamp(); if (avant != 0) ecarts.Add(Stopwatch.GetElapsedTime(avant, n).TotalMilliseconds); avant = n; } Images++;
         var (L, H) = e.S.Taille; if (toile == null || taille != (L, H) || carte != s.Context) { dessin?.Dispose(); toile?.Dispose(); var i = new SKImageInfo(L, H, SKColorType.Bgra8888, SKAlphaType.Premul); toile = s.Context is GRContext g ? SKSurface.Create(g, true, i) : SKSurface.Create(i); dessin = new(toile); taille = (L, H); carte = s.Context; }
         if (d > 0) Peinture.Composer(dessin!, L, H, e.S, Math.Min(e.T, d - .001), Image); else toile!.Canvas.Clear(SKColors.Black); using var im = toile!.Snapshot(); var r = Cadre(w, h); c.DrawImage(im, new SKRect((float)r.Left, (float)r.Top, (float)r.Right, (float)r.Bottom), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None));
     }

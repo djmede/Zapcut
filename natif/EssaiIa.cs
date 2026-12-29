@@ -12,7 +12,7 @@ static class EssaiIa
     public const string Cle = "cle-secrete-1234567890"; public static string Mode = "ok"; public static readonly List<(Uri u, string tetes, string corps)> Vus = [];
     public const string Actions = """{"actions":[{"op":"look","look":"nb"},{"op":"fx","type":"flash","t":1}],"note":"fait"}""";
     public const string Piege = """{"actions":[{"op":"montage","clips":[{"src":"constructor","in":0,"out":1},{"src":"__proto__"}]},{"op":"fx","type":"constructor","t":0},{"op":"look","look":"toString"},{"op":"ratio","ratio":"constructor"},null,"x",[],[1],{"op":5},{"op":"text","text":"<img src=x onerror=alert(1)>","t":"a","size":1e9,"color":"red;}"},{"op":"speed","t":0,"d":1,"speed":-5},{"op":"set"},{"op":"set","id":"1"},{"op":"add","src":"../x","track":"V9"},{"op":"add","src":"demo","track":"V3","t":1e300,"z":1e9,"kf":"x","in":-5,"out":1e99},{"op":"project"},{"op":"project","mix":5,"trk":{"Zz":1,"V1m":{}},"sub":{"size":1e9,"style":"x"},"mvol":-3},{"op":"move","id":1e300,"to":1e300},{"op":"remove","id":-1}],"note":"<b>x</b>"}""";
-    static string Reponse = Actions;
+    internal static string Reponse = Actions;
     /// Le faux internet : les cinq fournisseurs et un site de bibliothèques.
     public static HttpResponseMessage Faux(HttpRequestMessage q)
     {
