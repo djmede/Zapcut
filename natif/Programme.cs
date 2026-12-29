@@ -17,14 +17,16 @@ public static class Programme
         if (a is ["--essai-actions", var ra]) { Catalogue.Base(); Actions(ra); return ko > 0 ? 1 : 0; }
         /* Les mêmes essais, par morceaux à lancer en même temps. */
         if (a is ["--essai-projets", var rp, var vp]) { Donnees(rp, vp); return ko > 0 ? 1 : 0; } if (a is ["--essai-images", var ri, var ou]) { Images(ri, ou == "carte"); return ko > 0 ? 1 : 0; } if (a is ["--essai-export", var ve, var vx]) { Catalogue.Base(); Exporter(ve, vx); return ko > 0 ? 1 : 0; }
+        if (a is ["--essai-mots", var rm]) { Catalogue.Base(); EssaiIa.Mots(rm, Ok, Diff); return ko > 0 ? 1 : 0; } if (a is ["--essai-ia"]) { SansFenetre(); return ko > 0 ? 1 : 0; }
         if (a is ["--long", var vl]) { Long(vl); return 0; }
-        if (a is ["--essai", var refs, var video, var voix]) { Donnees(refs, video); Catalogue.Base(); Actions(refs); Sons(refs); foreach (var carte in new[] { false, true }) Images(refs, carte); Catalogue.Base(); Exporter(video, voix); Console.WriteLine(ko > 0 ? $"{ko} problème(s)" : $"Tout est bon ({ok} vérifications)"); return ko > 0 ? 1 : 0; }
+        if (a is ["--essai", var refs, var video, var voix]) { Donnees(refs, video); Catalogue.Base(); Actions(refs); EssaiIa.Mots(refs, Ok, Diff); Sons(refs); foreach (var carte in new[] { false, true }) Images(refs, carte); Catalogue.Base(); Exporter(video, voix); SansFenetre(); Console.WriteLine(ko > 0 ? $"{ko} problème(s)" : $"Tout est bon ({ok} vérifications)"); return ko > 0 ? 1 : 0; }
         Catalogue.Base(); if (a is ["--vitesse", var v2]) { Vitesse(v2); return 0; }
         bool cpu = a.Contains("--processeur"); int couches = 1, mesure = 0; string? essai = null;
         foreach (var x in a) { if (x.StartsWith("--couches=")) couches = int.Parse(x[10..]); if (x.StartsWith("--mesure=")) mesure = int.Parse(x[9..]); if (x.StartsWith("--essai-fenetre=")) essai = x[16..]; }
         var app = new Application(); app.Resources = Ui.Style; if (essai != null) Fenetre.Dossier = Path.Combine(Path.GetTempPath(), $"zapcut-fenetre-{Guid.NewGuid():N}"); var fen = new Fenetre(a.FirstOrDefault(x => !x.StartsWith("--")), couches, mesure, cpu); if (essai != null) fen.Loaded += async (_, _) => { try { await EssaiFenetre.Lancer(fen, essai, a.FirstOrDefault(x => x.StartsWith("--partie="))?[9..] ?? "", Ok); } catch (Exception e) { Ok("essai de la fenêtre", false, e.ToString()); } fen.Close(); };
         int code = app.Run(fen); if (essai == null) return code; if (Directory.Exists(Fenetre.Dossier)) Directory.Delete(Fenetre.Dossier, true); Console.WriteLine(ko > 0 ? $"{ko} problème(s)" : $"Tout est bon ({ok} vérifications)"); return ko > 0 ? 1 : 0;
     }
+    static void SansFenetre() { Catalogue.Base(); Fenetre.Dossier = Path.Combine(Path.GetTempPath(), $"zapcut-ia-{Guid.NewGuid():N}"); Directory.CreateDirectory(Fenetre.Dossier); try { Task.Run(() => EssaiIa.Lancer(Ok)).GetAwaiter().GetResult(); } finally { Directory.Delete(Fenetre.Dossier, true); } }
     static SKImageInfo Info(int w, int h) => new(w, h, SKColorType.Bgra8888, SKAlphaType.Premul);
     public static Fx Boum(double t) => new() { Type = "explosion", T = t, D = 1.9, Seed = 12345 };
     /// Un projet d'un seul plan, comme à l'import.

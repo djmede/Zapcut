@@ -86,7 +86,7 @@ public sealed partial class Projet
     }
 
     /// restore() : chaque champ est vérifié et borné. Tout nouveau champ doit passer ici.
-    static Montage Valider(JsonElement o, Dictionary<string, Source> src, bool perso)
+    internal static Montage Valider(JsonElement o, Dictionary<string, Source> src, bool perso)
     {
         List<Cle> Kfs(JsonElement k) => [.. k.Liste().Take(200).Select(q => new Cle { P = q.Champ("p").Num(0, 0, 1e5), X = q.Champ("x").Num(.5, -3, 3), Y = q.Champ("y").Num(.5, -3, 3), Z = q.Champ("z").Num(1, .01, 20), R = q.Champ("r").Num(0, -3600, 3600), O = q.Champ("o").Num(1, 0, 1) }).OrderBy(q => q.P)];
         void Pose(Posable q, JsonElement c) { q.X = c.Champ("x").Num(.5, -3, 3); q.Y = c.Champ("y").Num(.5, -3, 3); q.Z = c.Champ("z").Num(1, .01, 20); q.R = c.Champ("r").Num(0, -3600, 3600); q.Op = c.Champ("op").Num(1, 0, 1); q.Kf = Kfs(c.Champ("kf")); }

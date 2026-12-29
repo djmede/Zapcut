@@ -10,7 +10,7 @@ namespace Zapcut;
 sealed partial class Fenetre
 {
     readonly ScrollViewer corps = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false }; readonly Grid modes = new(); readonly DockPanel onglets = new() { Margin = new(12, 6, 12, 0) }; ButtonBase parBoutons = null!, parPhrase = null!; string onglet = "effets", phrase = "", note = "", travail = "", cherche = ""; bool phraseOuverte; readonly HashSet<string> ouverts = []; readonly List<(int voie, Border barre, ScaleTransform h)> niveaux = [];
-    const string Etape6 = "Arrive à l'étape 6 de la version native."; readonly Dictionary<string, List<(double, double)>?> entendus = []; readonly Dictionary<string, List<(double, double)>> regardes = [];
+    readonly Dictionary<string, List<(double, double)>?> entendus = []; readonly Dictionary<string, List<(double, double)>> regardes = [];
     static readonly (string k, string n)[] Onglets = [("effets", "Effets"), ("plans", "Vidéos"), ("texte", "Texte"), ("musique", "Son"), ("couleurs", "Couleurs")], Styles = [("impact", "Impact"), ("doux", "Doux"), ("machine", "Machine"), ("secoue", "Secoué")], Couleurs = [("aucun", "Normal"), ("cinema", "Cinéma"), ("chaud", "Chaud"), ("froid", "Froid"), ("nb", "Noir et blanc"), ("retro", "Rétro")],
         Musiques = [("aucune", "Aucune"), ("energie", "Énergie"), ("calme", "Calme"), ("suspense", "Suspense"), ("perso", "Mon fichier")], Formats = [("16:9", "Horizontal"), ("9:16", "Vertical"), ("1:1", "Carré")], Teintes = [("#ffffff", "Blanc"), ("#ffd27a", "Jaune"), ("#ff6f4e", "Corail"), ("#8fd8e8", "Bleu"), ("#7be0a8", "Vert")]; static readonly (string k, string n, int v)[] Voies = [("V1", "Vidéo", 0), ("V2", "V2", 1), ("V3", "V3", 2), ("A1", "Son 1", 3), ("A2", "Son 2", 4), ("M", "Musique", 6), ("FX", "Effets", 5), ("G", "Général", 7)];
 
@@ -77,11 +77,11 @@ sealed partial class Fenetre
     IEnumerable<UIElement> Effet(Fx o)
     {
         var m = Catalogue.Fx[o.Type]; double D = e.Duree; yield return Entete(m.Nom); if (m.Place) yield return Ui.P("Touche l'image pour choisir l'endroit."); yield return Moment(o, () => Vers(o.T + m.Vignette), Math.Max(.1, D - .1));
-        yield return Regle("Durée", () => o.D, v => o.D = v, .1, Math.Max(1, Math.Min(20, D)), .1, " s"); yield return Regle("Force", () => o.Power, v => o.Power = v, .2, 2, .1); yield return Ui.Bts(Ui.Btn("Garder dans mes effets", () => { }).Si(false, Etape6));
+        yield return Regle("Durée", () => o.D, v => o.D = v, .1, Math.Max(1, Math.Min(20, D)), .1, " s"); yield return Regle("Force", () => o.Power, v => o.Power = v, .2, 2, .1); yield return Ui.Bts(Ui.Btn("Garder dans mes effets", () => { try { var m = Bibliotheques.Garder(e.S, o); Panneau(); Dire(m); } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { Dire(x.Message); } }));
     }
     IEnumerable<UIElement> Texte(Titre o)
     {
-        double D = e.Duree; if (o.Mots != null) { yield return Entete("Sous-titre"); yield return Ui.P($"« {o.Text.Trim()} »"); yield return Moment(o, () => Vers(o.T + .1), Math.Max(.1, D - .1)); yield return Regle("Durée", () => o.D, v => o.D = v, .2, 20, .05, " s"); yield return Ui.P("Touche l'image pour monter ou descendre tous les sous-titres. Corriger les mots arrive à l'étape 6 de la version native."); yield break; }
+        double D = e.Duree; if (o.Mots != null) { yield return Entete("Sous-titre"); var mots = Ligne(o); mots.Margin = new(0, 0, 0, 12); yield return mots; yield return Ui.Bts(Ui.Btn("Couper ce passage de la vidéo", () => CouperMots(o)), Ui.Btn("Tous les sous-titres", () => Onglet("texte"))); yield return Moment(o, () => Vers(o.T + .1), Math.Max(.1, D - .1)); yield return Regle("Durée", () => o.D, v => o.D = v, .2, 20, .05, " s"); yield return Ui.P("Touche l'image pour monter ou descendre tous les sous-titres."); yield break; }
         yield return Entete("Texte"); bool on = false; var i = Ui.Nom(new TextBox { Text = o.Text, MaxLength = 140, Name = "txt" }, "Texte"); i.TextChanged += (_, _) => { if (!on) { e.Garder(); on = true; } o.Text = i.Text == "" ? " " : i.Text; Bande(); apercu.Placer(); Outils(); }; yield return i;
         yield return Ui.Bts(Styles.Select(s => Act(s.n, () => o.Style = s.k, o.Style == s.k))); yield return Pastilles(o.Color, c => o.Color = c); yield return Ui.P("Touche l'image pour déplacer le texte."); yield return Moment(o, () => Vers(o.T + .5), Math.Max(.1, D - .1)); yield return Regle("Durée", () => o.D, v => o.D = v, .3, Math.Max(1, D), .1, " s"); yield return Regle("Taille", () => o.Size, v => o.Size = v, .4, 2, .1); yield return Mouvements(o);
     }
@@ -111,11 +111,11 @@ sealed partial class Fenetre
     /* ---------- onglets ---------- */
     IEnumerable<UIElement> Effets()
     {
-        var c = Ui.Nom(new TextBox { Text = cherche, Tag = "Chercher un effet" }, "Chercher un effet"); var suite = new StackPanel(); c.TextChanged += (_, _) => { cherche = c.Text; Remplir(); }; yield return c; var b = Ui.Bts(Ui.Btn("Ajouter une bibliothèque", () => { }, appuye: false).Si(false, Etape6)); yield return b; yield return suite; Remplir();
+        var c = Ui.Nom(new TextBox { Text = cherche, Tag = "Chercher un effet" }, "Chercher un effet"); var suite = new StackPanel(); c.TextChanged += (_, _) => { cherche = c.Text; Remplir(); }; yield return c; yield return Ui.Bts(Ui.Btn("Ajouter une bibliothèque", () => { ajouteLib = !ajouteLib; Panneau(); }, appuye: ajouteLib)); if (ajouteLib) yield return BoiteLib(); yield return suite; Remplir();
         void Remplir()
         {
             suite.Children.Clear(); var q = Edition.Plat(cherche.Trim()); IEnumerable<string> Bons(IEnumerable<string> ks) => ks.Where(k => q == "" || Edition.Plat(Catalogue.Fx[k].Nom).Contains(q, StringComparison.Ordinal)); var base0 = Bons(Catalogue.Origine).ToList(); if (base0.Count > 0) { suite.Children.Add(Ui.H("Essentiels", haut: false)); suite.Children.Add(Ui.Grille(104, base0.Select(Un))); }
-            foreach (var l in Catalogue.Libs.Values) { var ks = Bons(l.Cles).ToList(); if (ks.Count == 0) continue; suite.Children.Add(Ui.H(l.Nom)); var d = string.Join(". ", new[] { l.Auteur != "" ? $"Par {l.Auteur}" : "", l.Licence }.Where(x => x != "")); if (d != "") suite.Children.Add(Ui.P(d)); suite.Children.Add(Ui.Grille(104, ks.Select(Un))); } if (suite.Children.Count == 0) suite.Children.Add(Ui.P("Aucun effet trouvé."));
+            foreach (var l in Catalogue.Libs) { var ks = Bons(l.Cles).ToList(); if (ks.Count == 0) continue; suite.Children.Add(TitreLib(l)); var d = string.Join(". ", new[] { l.Auteur != "" ? $"Par {l.Auteur}" : "", l.Licence }.Where(x => x != "")); if (d != "") suite.Children.Add(Ui.P(d)); suite.Children.Add(Ui.Grille(104, ks.Select(Un))); } if (suite.Children.Count == 0) suite.Children.Add(Ui.P("Aucun effet trouvé."));
         }
         ButtonBase Un(string k)
         {
@@ -144,7 +144,7 @@ sealed partial class Fenetre
     }
     IEnumerable<UIElement> Textes()
     {
-        yield return Ui.H("Sous-titres automatiques", haut: false); yield return Ui.P(Etape6 + " En attendant, ils sont dans la version actuelle de Zapcut."); yield return Ui.H("Ajouter un texte"); yield return Ui.P("Choisis un style, puis tape ton texte.");
+        foreach (var x in BoiteSous()) yield return x; yield return Ui.H("Ajouter un texte"); yield return Ui.P("Choisis un style, puis tape ton texte.");
         yield return Ui.Grille(104, Styles.Select(s => Tuile("t" + s.k, s.n, () => Vignettes.Modele(new() { Texts = [new() { Text = "Salut", D = 9, Style = s.k, Size = 2.6, Color = "#ffd27a" }] }, 1, true), () =>
         { if (e.Duree <= 0) return; Agir(() => { e.Appliquer([System.Text.Json.JsonSerializer.SerializeToElement(new { op = "text", text = "Ton texte", t = e.T, style = s.k })]); e.Choisir("text", e.S.Texts[^1]); e.T = Math.Min(e.Duree - .01, e.T + .5); }); Dispatcher.BeginInvoke(() => { if (((StackPanel)(Trois ? inspecteur : corps).Content).Children.OfType<TextBox>().FirstOrDefault() is { } x) { x.Focus(); x.SelectAll(); } }, System.Windows.Threading.DispatcherPriority.Input); })));
     }
@@ -174,20 +174,21 @@ sealed partial class Fenetre
     IEnumerable<UIElement> Phrase()
     {
         var t = Ui.Nom(new TextBox { Text = phrase, Tag = "Ralenti et zoom à 2 s, puis grosse explosion à 4 s", TextWrapping = TextWrapping.Wrap, AcceptsReturn = true, MinHeight = 69, MaxHeight = 160, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, "Ta demande"); t.TextChanged += (_, _) => phrase = t.Text; yield return t; yield return new Border { Height = 6 };
-        yield return Ui.Bts(Ui.Btn("Monter avec mon IA", () => { }, "Fort").Si(false, Etape6), Ui.Btn("Monter sans IA", async () => await Monter(phrase)).Si(travail == ""), Ui.Btn("Autre IA", () => { }, appuye: false).Si(false, Etape6)); yield return Ui.P(travail != "" ? travail : note != "" ? note : "Décris un montage complet, ou juste un effet et un moment. Le montage avec ton IA arrive à l'étape 6 de la version native.");
+        foreach (var x in ChoixIA()) yield return x;
         yield return Ui.Bts(new[] { "Fais un montage complet de 15 s, nerveux, avec des cuts", "Coupe les silences", "Gros éclair et secousse à 6 s", "Écris « LÉGENDAIRE » au début", "Style cinéma, musique suspense" }.Select(x => Ui.Btn(x, () => { phrase = x; Panneau(); }).Si(travail == "")));
     }
-    /// Fait ce que dit la phrase, ou un montage complet si elle est vide. Tout s'annule d'un coup.
-    internal async Task Monter(string texte)
+    /// Fait ce que dit la phrase, avec ou sans IA, ou un montage complet si elle est vide. Tout s'annule d'un coup.
+    internal async Task Monter(string texte, bool ia = false)
     {
-        var q = texte.Trim(); var f = Edition.Plat(q); if (travail != "") return; if (e.S.Clips.Count == 0) { Dire("Ajoute d'abord une vidéo"); return; } if (System.Text.RegularExpressions.Regex.IsMatch(f, "(coupe|enlev|supprim|retir).*(silence|blancs)")) { await CouperSilences(); note = message.Text; Panneau(); return; }
-        if (System.Text.RegularExpressions.Regex.IsMatch(f, "sous.?titr") && !f.Contains("montage")) { note = "Les sous-titres arrivent à l'étape 6 de la version native."; Panneau(); return; } note = ""; apercu.Pause(); if (!Edition.Complet(q)) { note = e.Finir(e.SansIA(q, regardes)); Tout(); return; }
-        travail = "Je regarde tes vidéos…"; Panneau(); var p = e.P; try { foreach (var k in e.Utilises) await Regarder(k); if (e.P == p) note = e.Finir(e.SansIA(q, e.Utilises.ToDictionary(k => k, k => regardes[Cle(k)]))); } catch (Exception x) when (x is IOException or KeyNotFoundException) { note = "Une vidéo n'a pas pu être lue."; } finally { travail = ""; } Tout();
+        var q = texte.Trim(); var f = Edition.Plat(q); if (travail != "") return; if (e.S.Clips.Count == 0) { Dire("Ajoute d'abord une vidéo"); return; } if (ia && q == "") { note = "Écris ce que tu veux."; Panneau(); return; } marque = null; if (System.Text.RegularExpressions.Regex.IsMatch(f, "(coupe|enlev|supprim|retir).*(silence|blancs)")) { await CouperSilences(); note = message.Text; Panneau(); return; }
+        if (System.Text.RegularExpressions.Regex.IsMatch(f, "sous.?titr") && !f.Contains("montage")) { note = ""; Onglet("texte"); await CreerSousTitres(); return; } if (ia) { await Travailler(s => DemanderIA(q, s)); return; } if (!Edition.Complet(q)) { note = ""; apercu.Pause(); Finir(e.SansIA(q, regardes)); Tout(); return; }
+        await Travailler(async s => { var p = e.P; try { foreach (var k in e.Utilises) await Regarder(k, s); } catch (IOException) { throw new IOException("Une vidéo n'a pas pu être lue."); } if (e.P == p) Finir(e.SansIA(q, Vus())); }); void Finir(List<System.Text.Json.JsonElement> l) { var avant = e.Repere; note = e.Finir(l); if (e.Repere != avant) marque = e.Repere; }
     }
-    string Cle(string k) => e.P.Src[k] is var s ? $"{s.Genre}|{s.Chemin}" : ""; async Task Regarder(string k) { var s = e.P.Src[k]; var c = Cle(k); if (!regardes.ContainsKey(c)) regardes[c] = await Task.Run(() => Ecoute.Mouvement(s)); }
+    string Cle(string k) => e.P.Src[k] is var s ? $"{s.Genre}|{s.Chemin}" : ""; async Task Regarder(string k, CancellationToken stop) { var s = e.P.Src[k]; var c = Cle(k); if (!regardes.ContainsKey(c)) (regardes[c], planches[c]) = await Task.Run(() => Zapcut.Ecoute.Regarder(s, stop)); }
+    async Task Entendre(string k) { var s = e.P.Src[k]; var c = Cle(k); if (!entendus.ContainsKey(c)) entendus[c] = await Task.Run(() => Zapcut.Ecoute.Voix(s.Chemin!)); }
     internal async Task CouperSilences()
     {
         if (travail != "") return; var ks = e.Utilises.Where(k => e.P.Src[k].Genre == "video").ToList(); if (ks.Count == 0) { Dire("Ajoute d'abord une vidéo où on parle"); return; } apercu.Pause(); travail = "J'écoute la vidéo…"; Dire(travail); Panneau(); var p = e.P;
-        try { foreach (var k in ks) { var s = e.P.Src[k]; if (!entendus.ContainsKey(Cle(k))) entendus[Cle(k)] = await Task.Run(() => Ecoute.Voix(s.Chemin!)); if (e.P != p) return; } apercu.Pause(); Dire(e.Silences(ks.ToDictionary(k => k, k => entendus[Cle(k)]))); zoom = 0; } finally { travail = ""; Tout(); }
+        try { foreach (var k in ks) { await Entendre(k); if (e.P != p) return; } apercu.Pause(); Dire(e.Silences(ks.ToDictionary(k => k, k => entendus[Cle(k)]))); zoom = 0; } finally { travail = ""; Tout(); }
     }
 }

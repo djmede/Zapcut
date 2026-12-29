@@ -15,6 +15,7 @@ static class Vignettes
         if (faites.TryGetValue(cle, out var im)) return im; if (attendues.TryGetValue(cle, out var l)) { l.Add(prete); return null; } attendues[cle] = [prete];
         file = file.ContinueWith(_ => { BitmapSource? b = null; try { using var i = dessin(); b = Wpf(i); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } d.BeginInvoke(() => { faites[cle] = b; attendues.Remove(cle, out var suite); if (b != null) foreach (var f in suite!) f(b); }); }, TaskScheduler.Default); return null;
     }
+    public static void Oublier(string cle) => faites.Remove(cle);
     static BitmapSource Wpf(SKImage i) { using var b = new SKBitmap(new SKImageInfo(i.Width, i.Height, SKColorType.Bgra8888, SKAlphaType.Premul)); i.ReadPixels(b.Info, b.GetPixels(), b.RowBytes, 0, 0); var r = BitmapSource.Create(b.Width, b.Height, 96, 96, PixelFormats.Pbgra32, null, b.GetPixels(), b.ByteCount, b.RowBytes); r.Freeze(); return r; }
     static SKImage Dessiner(int l, int h, Action<SKCanvas> f) { using var s = SKSurface.Create(new SKImageInfo(l, h, SKColorType.Bgra8888, SKAlphaType.Premul)); f(s.Canvas); return s.Snapshot(); }
     /// Remplit l l'image en gardant ses proportions (cover).

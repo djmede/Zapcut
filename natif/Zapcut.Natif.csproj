@@ -21,6 +21,7 @@
     <PackageReference Include="SkiaSharp.Views.WPF" Version="4.159.0" />
   </ItemGroup>
   <ItemGroup>
+    <None Include="../moteur/*" Link="moteur/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="ffmpeg/bin/*.dll;ffmpeg/bin/ffmpeg.exe" Link="ffmpeg/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="polices/*" Link="polices/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../app/effets/*.json" Link="effets/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

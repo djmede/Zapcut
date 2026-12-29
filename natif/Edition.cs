@@ -20,7 +20,7 @@ public sealed partial class Edition
     public static double Graine() => Random.Shared.Next(1, 1_000_000_000);
 
     /* Annuler, rétablir : 80 pas en arrière. */
-    public void Garder() { passe.Add(Texte(S)); if (passe.Count > 80) passe.RemoveAt(0); futur.Clear(); }
+    public void Garder() => Garder(Texte(S)); void Garder(string avant) { passe.Add(avant); if (passe.Count > 80) passe.RemoveAt(0); futur.Clear(); }
     public bool Annuler() => Sauter(passe, futur); public bool Retablir() => Sauter(futur, passe);
     bool Sauter(List<string> a, List<string> b) { if (a.Count == 0) return false; b.Add(Texte(S)); P.S = JsonSerializer.Deserialize<Montage>(a[^1], Json.Options)!; a.RemoveAt(a.Count - 1); Sel = null; return true; }
     public void Ouvrir(Projet p) { P = p; passe.Clear(); futur.Clear(); Sel = null; T = 0; }
@@ -152,6 +152,11 @@ public sealed partial class Edition
     /// Enlève les blancs de la piste principale et décale le reste. « voix » donne les passages parlés de chaque vidéo, null si elle n'a pas pu être écoutée.
     public string Silences(IReadOnlyDictionary<string, List<(double a, double b)>?> voix)
     {
+        var avant = Texte(S); var (n, tot) = Trous(voix); if (n == 0) { return voix.Values.All(v => v == null) ? "Je n'entends pas de voix dans cette vidéo" : "Aucun silence à couper"; } Garder(avant);
+        return $"{n} silence{(n > 1 ? "s enlevés" : " enlevé")}, {Fr(tot)} s gagnées{(S.Texts.Any(x => x.Mots != null) ? ". Refais les sous-titres pour qu'ils restent calés" : "")}";
+    }
+    (int n, double tot) Trous(IReadOnlyDictionary<string, List<(double a, double b)>?> voix)
+    {
         var trous = new List<(double s, double l)>(); var clips = new List<Plan>(); double s = 0;
         foreach (var c in S.Clips)
         {
@@ -163,9 +168,8 @@ public sealed partial class Edition
             }
             if (c.Out > de + .01) trous.Add((s + (de - c.In) / c.Speed, (c.Out - de) / c.Speed)); s += L;
         }
-        double tot = trous.Sum(g => g.l); if (tot < .2) return voix.Values.All(v => v == null) ? "Je n'entends pas de voix dans cette vidéo" : "Aucun silence à couper";
-        double Mv(double t) => t - trous.Sum(g => Json.Borne(t - g.s, 0, g.l)); Agir(() => { foreach (var k in new[] { "fx", "text", "over", "aud" }) foreach (var o in Liste(k)) Placer(o, Mv(Debut(o))); S.Clips = clips; T = Mv(T); Sel = null; });
-        return $"{trous.Count} silence{(trous.Count > 1 ? "s enlevés" : " enlevé")}, {Fr(tot)} s gagnées{(S.Texts.Any(x => x.Mots != null) ? ". Refais les sous-titres pour qu'ils restent calés" : "")}";
+        double tot = trous.Sum(g => g.l); if (tot < .2) return (0, 0);
+        double Mv(double t) => t - trous.Sum(g => Json.Borne(t - g.s, 0, g.l)); foreach (var k in new[] { "fx", "text", "over", "aud" }) foreach (var o in Liste(k)) Placer(o, Mv(Debut(o))); S.Clips = clips; T = Mv(T); Sel = null; Caler(); return (trous.Count, tot);
     }
     public static string Fr(double v) => v.ToString("F1", CultureInfo.InvariantCulture).Replace('.', ',');
 
@@ -196,6 +200,7 @@ public sealed partial class Edition
                 case "look" when C("look").Parmi("", "aucun", "cinema", "chaud", "froid", "nb", "retro") is { Length: > 0 } k: S.Look = k; n++; break;
                 case "music" when C("music").Parmi("", "aucune", "energie", "calme", "suspense", "perso") is { Length: > 0 } k && (k != "perso" || P.Perso != null): S.Music = k; n++; break;
                 case "ratio" when C("ratio").Parmi("", "16:9", "9:16", "1:1") is { Length: > 0 } k: S.Ratio = k; n++; break;
+                case "set" or "remove" or "move" or "add" or "project" or "silences" or "subtitles" when Precis(C("op").Texte(), a, t): n++; break;
                 case "clear": var w = C("what").Texte(); if (w is "fx" or "all") S.Fx.Clear(); if (w is "texts" or "all") S.Texts.Clear(); if (w is "music" or "all") S.Music = "aucune"; if (w == "all") S.Look = "aucun"; n++; break;
             }
         }
@@ -231,7 +236,7 @@ public sealed partial class Edition
             bool dure = d is not (null or 0); if (Est(p, "enlev|supprim|retir|sans ")) { if (Est(p, "effet")) Aj(new { op = "clear", what = "fx" }); else if (Est(p, "texte|titre")) Aj(new { op = "clear", what = "texts" }); else if (Est(p, @"musique|son\b")) Aj(new { op = "clear", what = "music" }); else if (o.T != null && dure) Aj(new { op = "cut", from = t, to = t + d }); continue; }
             if ((m = Regex.Match(p, "@([0-9]+)@")).Success && int.TryParse(m.Groups[1].Value, out int z)) Aj(new { op = "text", text = z < q.Count ? q[z] : null, t, d, y = Est(p, "haut") ? .18 : Est(p, "bas") ? .82 : .5 });
             if (Est(p, "ralenti|slow")) Aj(new { op = "speed", t, d, speed = .4 }); if (Est(p, "acceler")) Aj(new { op = "speed", t, d, speed = 2 });
-            if (!Est(p, "transition")) { foreach (var (type, r) in Mots) if (Est(p, r)) Aj(new { op = "fx", type, t, d, power = pw }); foreach (var type in Catalogue.Libs.Values.SelectMany(l => l.Cles)) if (Plat(Catalogue.Fx[type].Nom) is { Length: > 3 } w && p.Contains(w, StringComparison.Ordinal)) Aj(new { op = "fx", type, t, d, power = pw }); }
+            if (!Est(p, "transition")) { foreach (var (type, r) in Mots) if (Est(p, r)) Aj(new { op = "fx", type, t, d, power = pw }); foreach (var type in Catalogue.Libs.SelectMany(l => l.Cles)) if (Plat(Catalogue.Fx[type].Nom) is { Length: > 3 } w && p.Contains(w, StringComparison.Ordinal)) Aj(new { op = "fx", type, t, d, power = pw }); }
             else Aj(new { op = "transitions", type = Est(p, "flash") ? "flash" : Est(p, "glitch") ? "glitch" : Est(p, "zoom") ? "zoom" : "fondu" });
             if (Est(p, "coupe")) { if (o.T != null && dure) Aj(new { op = "cut", from = t, to = t + d }); else if (Est(p, "debut") && (m = Regex.Match(p, N + @"\s*(?:premier|s)")).Success) Aj(new { op = "cut", from = 0, to = Nb(m.Groups[1].Value) }); else Aj(new { op = "split", t }); }
             var look = Est(Plat(brut), "noir et blanc") && Est(p, "noir") ? "nb" : Est(p, "cinema") ? "cinema" : Est(p, "retro|ancien|vieux film") ? "retro" : Est(p, "chaud") ? "chaud" : Est(p, "froid") ? "froid" : null; if (look != null) Aj(new { op = "look", look });

@@ -96,7 +96,7 @@ public static partial class Catalogue
     public static readonly ConcurrentDictionary<string, Modele> Fx = new(new Dictionary<string, Modele> {
         ["explosion"] = new("Explosion", 1.9, .3, true), ["eclair"] = new("Éclair", .7, .12, true), ["choc"] = new("Onde de choc", .8, .3, true), ["zoom"] = new("Zoom", 1, .5, true), ["secousse"] = new("Secousse", .7, .1, false), ["flash"] = new("Flash", .4, .1, false), ["glitch"] = new("Glitch", .7, .2, false),
         ["vitesse"] = new("Vitesse", 1.2, .5, false), ["etincelles"] = new("Étincelles", 1.4, .45, true), ["confettis"] = new("Confettis", 2.5, .9, false), ["neige"] = new("Neige", 4, 2, false), ["fumee"] = new("Fumée", 3, 1.4, false), ["vhs"] = new("Vieille cassette", 3, 1, false), ["fondu"] = new("Fondu au noir", 1, .32, false) });
-    public static readonly ConcurrentDictionary<string, Bibliotheque> Libs = new();
+    public static readonly List<Bibliotheque> Libs = []; /* dans l'ordre d'ajout, seulement depuis la fenêtre */
     [GeneratedRegex("^[a-z0-9-]{1,40}\\z")] private static partial Regex Simple();
     [GeneratedRegex("^x:[a-z0-9-]{1,40}/[a-z0-9-]{1,40}\\z")] private static partial Regex Cle();
     public static string Slug(JsonElement e) => e.Texte() is { } s && Simple().IsMatch(s) ? s : "";
@@ -113,7 +113,7 @@ public static partial class Catalogue
         var cles = new List<string>(); int ko = 0;
         foreach (var b in j.Champ("effets").Liste().Take(100)) { var e = EffetLib.Lire(b); if (e == null || e.Id == "" || cles.Contains($"x:{id}/{e.Id}")) { ko++; continue; } Poser($"x:{id}/{e.Id}", e); cles.Add($"x:{id}/{e.Id}"); }
         if (cles.Count == 0) throw new IOException("Aucun effet utilisable dans cette bibliothèque.");
-        return Libs[id] = new(id, j.Champ("nom").Mot(id, 40), j.Champ("auteur").Mot("", 40), j.Champ("licence").Mot("", 90), cles, ko);
+        var l = new Bibliotheque(id, j.Champ("nom").Mot(id, 40), j.Champ("auteur").Mot("", 40), j.Champ("licence").Mot("", 90), cles, ko); int i = Libs.FindIndex(x => x.Id == id); if (i < 0) Libs.Add(l); else Libs[i] = l; return l;
     }
     public static void Base() { using var d = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "effets", "base.json"))); Ajouter(d.RootElement); }
 }

@@ -27,9 +27,10 @@ public static class Json
     /// Seulement un vrai nombre (nb).
     public static double Nb(this JsonElement e, double d, double a, double b) => e.ValueKind == JsonValueKind.Number && double.IsFinite(e.GetDouble()) ? Borne(e.GetDouble(), a, b) : d;
     public static string Coul(this JsonElement e, string d) => e.Texte() is { Length: 7 } s && s[0] == '#' && s.AsSpan(1).IndexOfAnyExcept("0123456789abcdefABCDEF") < 0 ? s : d;
-    public static string Mot(this JsonElement e, string d, int n)
+    public static string Mot(this JsonElement e, string d, int n) => Mot(e.Texte(), d, n);
+    public static string Mot(string? s, string d, int n)
     {
-        if (e.Texte() is not { } s || s.Trim() == "") return d;
+        if (s == null || s.Trim() == "") return d;
         var net = string.Concat(s.Where(c => c is not (<= '\u001f' or '\u200e' or '\u200f' or (>= '\u202a' and <= '\u202e') or (>= '\u2066' and <= '\u2069')))).Trim();
         return string.Concat(net.EnumerateRunes().Take(n));
     }
