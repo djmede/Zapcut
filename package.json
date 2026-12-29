@@ -8,7 +8,7 @@
   "main": "desktop/main.js",
   "scripts": {
     "start": "electron .",
-    "exe": "node scripts/moteur.mjs && electron-builder --win nsis --x64 --publish never",
+    "exe": "node scripts/moteur.mjs && node natif/ffmpeg.mjs && node natif/installateur.mjs",
     "test": "node tests/essai.mjs",
     "moteur": "node scripts/moteur.mjs"
   },

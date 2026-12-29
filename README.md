@@ -14,7 +14,7 @@
 - `docs/index.html` : le site
 - `.github/workflows/exe.yml` : essaie tout, fabrique l'installateur, l'essaie, puis le publie. Pour une nouvelle version, change `<Version>` dans `natif/Zapcut.Natif.csproj`.
 
-Sur PC, avec Node et le SDK .NET 10 : `npm ci`, `npm run moteur` (il faut cmake et un compilateur C++), `node natif/ffmpeg.mjs`, puis `dotnet run --project natif -c Release`. L'installateur : `node natif/installateur.mjs`.
+Sur PC, avec Node et le SDK .NET 10 : `npm ci`, `npm run moteur` (il faut cmake et un compilateur C++), `node natif/ffmpeg.mjs`, puis `dotnet run --project natif -c Release`. L'installateur : `npm run exe`.
 
 ## Ce qu'il sait faire
 
