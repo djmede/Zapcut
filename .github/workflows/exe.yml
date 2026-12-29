@@ -3,7 +3,7 @@ name: Essayer, fabriquer et publier Zapcut
 on:
   push:
     branches: [main, 'essai/**']
-    paths-ignore: ['**.md', 'docs/**']
+    paths-ignore: ['**.md', 'docs/**', '.github/workflows/site.yml']
   workflow_dispatch:
 permissions:
   contents: read
