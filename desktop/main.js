@@ -13,7 +13,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'zapcut', privileges: { standard
 let win;
 
 /* Fichiers choisis par la personne : la page ne reçoit qu'un numéro, jamais un accès libre au disque. */
-const media = new Map();
+const media = new Map([['exemple', path.join(__dirname, '..', 'app', 'exemple.mp4')]]);
 function register(p) {
   if (typeof p !== 'string' || !path.isAbsolute(p) || !typeOf(p)) return null;
   for (const [k, v] of media) if (v === p) return { url: `${ORIGIN}/media/${k}`, type: typeOf(p) };
@@ -175,7 +175,7 @@ function create() {
     setTimeout(() => app.exit(2), 45000);
     win.webContents.on('did-finish-load', async () => {
       await new Promise(r => setTimeout(r, 2500));
-      const ok = await win.webContents.executeJavaScript("document.querySelectorAll('.tile').length>=14 && !!window.zapcut && !document.getElementById('gear').hidden").catch(() => false);
+      const ok = await win.webContents.executeJavaScript("document.querySelectorAll('.tile').length>=14 && document.querySelector('#store video')?.videoWidth>0 && !!window.zapcut && !document.getElementById('gear').hidden").catch(() => false);
       const formats = await win.webContents.executeJavaScript("['avc1.640028,mp4a.40.2','avc1.640028,opus','avc1.42E01F,mp4a.40.2'].map(c=>c+' : '+MediaRecorder.isTypeSupported('video/mp4;codecs='+c))").catch(() => []);
       fs.writeFileSync('smoke.txt', formats.join('\n'));
       app.exit(ok ? 0 : 1);

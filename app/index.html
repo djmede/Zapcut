@@ -199,7 +199,7 @@ function compose(c,W,H,base,fx,texts,look,t){const s=Math.min(W,H)/720,act=fx.fi
 /* ---------- projet ---------- */
 const SRC={demo:{kind:'demo',name:'Exemple',dur:8}};
 let S={ratio:'16:9',look:'aucun',music:'energie',mvol:.6,clips:[{id:1,src:'demo',in:0,out:2.6,speed:1,vol:1},{id:2,src:'demo',in:2.6,out:3.3,speed:.4,vol:1},{id:3,src:'demo',in:3.3,out:8,speed:1,vol:1}],
- fx:[{id:11,type:'zoom',t:2.4,d:1.7,power:.7,x:.45,y:.4},{id:12,type:'explosion',t:4.5,d:1.9,power:1,x:.24,y:.76},{id:13,type:'eclair',t:7.1,d:.7,power:1,x:.72,y:.74}],texts:[{id:21,text:'GROS SAUT',t:2.8,d:1.6,style:'impact',x:.5,y:.2,color:'#ffd27a'}],over:[],aud:[],trk:{}};
+ fx:[{id:11,type:'zoom',t:2.4,d:1.7,power:.7,x:.45,y:.4},{id:12,type:'explosion',t:4.5,d:1.9,power:1,x:.24,y:.76},{id:13,type:'eclair',t:7.1,d:.7,power:1,x:.72,y:.74}],texts:[{id:21,text:'PLEIN GAZ',t:2.8,d:1.6,style:'impact',x:.5,y:.2,color:'#ffd27a'}],over:[],aud:[],trk:{}};
 const KEY={clip:'clips',fx:'fx',text:'texts',over:'over',aud:'aud'};
 const norm=()=>{S.over??=[];S.aud??=[];S.trk??={}};
 let T=4.78,sel=null,tab='effets',mode='main',playing=false,waiting=false,phrase='',note='',past=[],future=[],exporting=null;
@@ -419,7 +419,7 @@ const btn=(t,f,c='')=>h('button',{onclick:f,className:c},t);
 const act=f=>()=>{stop();push();f();if(!dur())T=0;T=clamp(T,0,Math.max(0,dur()-.001));seekVideo();all()};
 function slider(lab,o,k,a,b,st,unit,after){const v=h('b',{},fr(o[k])+unit);let on=false;const i=h('input',{type:'range',id:'r-'+k,oninput(){if(!on){push();on=true}o[k]=+this.value;v.textContent=fr(o[k])+unit;after?.();if(T>dur())T=dur()-.01;timeline();seekVideo();draw();tools()},onchange(){on=false}});i.min=a;i.max=b;i.step=st;i.value=o[k];return h('label',{},lab,v,i)}
 const thumbs={};function tile(key,name,paintIt,on,pressed){let c=thumbs[key];if(!c){c=thumbs[key]=mk(208,130);paintIt(c.getContext('2d'))}const b=h('button',{className:'tile',onclick:on},c,h('span',{},name));if(pressed!=null)b.setAttribute('aria-pressed',pressed);return b}
-const demoBase=t=>(c,W,H)=>{const k=Math.max(W/DW,H/DH)*1.25;c.drawImage(drawDemo(t),(W-DW*k)/2+8,(H-DH*k)/2-4,DW*k,DH*k)};
+let still=null;const demoBase=t=>(c,W,H)=>{if(still){const k=Math.max(W/still.width,H/still.height)*1.08;c.drawImage(still,(W-still.width*k)/2,(H-still.height*k)/2,still.width*k,still.height*k);return}const k=Math.max(W/DW,H/DH)*1.25;c.drawImage(drawDemo(t),(W-DW*k)/2+8,(H-DH*k)/2-4,DW*k,DH*k)};
 const TABS={effets:'Effets',plans:'Vidéos',texte:'Texte',musique:'Musique',couleurs:'Couleurs'};
 const pressed=(b,v)=>(b.setAttribute('aria-pressed',v),b.classList.add('bt'),b);
 /* Blocs de réglages, communs aux deux modes. */
@@ -547,7 +547,8 @@ if(window.zapcut){$('gear').hidden=false;$('gear').onclick=settings;$('sx').oncl
  const b64=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result.split(',')[1]);f.readAsDataURL(b)});
  sample={limits:async()=>({images:{maxCount:6}}),json:async(p,o)=>{let t;try{t=await zapcut.ask(p,await Promise.all((o.images||[]).map(b64)))}catch(e){throw{zap:1,message:e.message}}try{return readJSON(t)}catch{throw{zap:1,message:"L'IA a mal répondu. Réessaie ou change de modèle."}}}};
  zapcut.ai().then(a=>{hasKey=a.hasKey;panel()}).catch(()=>{});
- zapcut.last().then(r=>r&&restore(r)).catch(()=>{}).finally(()=>ready=true)}
+ /* Vidéo d'exemple fournie avec le logiciel ; à défaut, l'exemple dessiné reste en place. */
+ load({url:'/media/exemple',type:'video/mp4',name:'Exemple'},'demo').then(()=>{const v=SRC.demo.el;still=mk(640,360);still.getContext('2d').drawImage(v,0,0,640,360);for(const k in thumbs)delete thumbs[k];seekVideo();all()}).catch(()=>{}).then(()=>zapcut.last()).then(r=>r&&restore(r)).catch(()=>{}).finally(()=>ready=true)}
 SRC.demo.poster=poster(drawDemo(1.2),DW,DH);
 const boot=d=>{if(d?.S?.clips)S=d.S;norm();setPro(pro);if(d?.phrase)phrase=d.phrase;size();all()};
 const hot=window.claude?.hot;hot?.ready?hot.ready(boot):boot(hot?.data);
