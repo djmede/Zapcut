@@ -1,5 +1,5 @@
 const { app, BrowserWindow, ipcMain, dialog, protocol, safeStorage, shell, session } = require('electron');
-const path = require('path'), fs = require('fs'), { Readable } = require('stream');
+const path = require('path'), fs = require('fs'), crypto = require('crypto'), { Readable } = require('stream');
 
 const SMOKE = process.argv.includes('--smoke-test'), UPTEST = process.argv.includes('--update-test');
 const ORIGIN = 'zapcut://app';
@@ -7,7 +7,9 @@ const TYPES = { mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm
   jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', bmp: 'image/bmp', avif: 'image/avif',
   mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', aac: 'audio/aac', ogg: 'audio/ogg', flac: 'audio/flac', opus: 'audio/ogg' };
 const typeOf = p => TYPES[path.extname(p).slice(1).toLowerCase()];
-const CSP = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' blob:; base-uri 'none'; form-action 'none'";
+/* Seul le script livré avec Zapcut peut s'exécuter : son empreinte est inscrite dans la règle. Aucun accès à internet depuis la page. */
+const csp = hash => `default-src 'none'; script-src 'sha256-${hash}'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+const FONTS = new Set(['/polices/rubik-400.woff2', '/polices/rubik-500.woff2', '/polices/rubik-700.woff2', '/polices/rubik-900.woff2']);
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'zapcut', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 let win;
@@ -24,8 +26,12 @@ function register(p) {
 async function serve(req) {
   const u = new URL(req.url);
   if (u.host !== 'app') return new Response(null, { status: 404 });
-  if (u.pathname === '/' || u.pathname === '/index.html')
-    return new Response(await fs.promises.readFile(path.join(__dirname, '..', 'app', 'index.html')), { headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': CSP } });
+  if (u.pathname === '/' || u.pathname === '/index.html') {
+    const html = (await fs.promises.readFile(path.join(__dirname, '..', 'app', 'index.html'), 'utf8')).replace(/\r\n/g, '\n');
+    const js = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
+    return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'content-security-policy': csp(crypto.createHash('sha256').update(js, 'utf8').digest('base64')) } });
+  }
+  if (FONTS.has(u.pathname)) return new Response(await fs.promises.readFile(path.join(__dirname, '..', 'app', u.pathname)), { headers: { 'content-type': 'font/woff2' } });
   const file = u.pathname.startsWith('/media/') && media.get(u.pathname.slice(7));
   if (!file) return new Response(null, { status: 404 });
   let size;
@@ -55,23 +61,36 @@ function getAI() {
   if (c && NAMES[c.provider]) try { ai = { provider: c.provider, model: String(c.model || ''), key: safeStorage.decryptString(Buffer.from(c.key, 'base64')) }; } catch {}
   return ai;
 }
-const NAMES = { anthropic: 'Claude', openai: 'ChatGPT', gemini: 'Gemini' };
+const NAMES = Object.assign(Object.create(null), { anthropic: 'Claude', openai: 'ChatGPT', gemini: 'Gemini', mistral: 'Mistral', openrouter: 'OpenRouter' });
 const pub = () => { const a = getAI(); return { provider: a.provider, model: a.model, hasKey: !!a.key }; };
 async function call(url, headers, body) {
   let r;
-  try { r = await fetch(url, { method: body ? 'POST' : 'GET', headers: { ...headers, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(180000) }); }
+  try { r = await fetch(url, { method: body ? 'POST' : 'GET', headers: { ...headers, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body && JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(180000) }); }
   catch { throw Error("Impossible de joindre l'IA. Vérifie ta connexion internet."); }
   if (r.ok) return r.json();
   const t = await r.text();
-  let d = ''; try { d = JSON.parse(t).error?.message || ''; } catch {}
+  let d = ''; try { const j = JSON.parse(t); d = String(j.error?.message || j.message || ''); } catch {}
+  if (r.status === 402) throw Error("Crédit insuffisant chez ton fournisseur d'IA. Choisis un modèle gratuit ou recharge ton compte.");
   if (r.status === 401 || r.status === 403 || /api key/i.test(d)) throw Error("Cette clé est refusée. Vérifie-la dans les réglages.");
+  if (r.status === 413) throw Error("Trop d'images pour cette IA. Essaie avec moins de vidéos.");
+  if (r.status >= 500) throw Error("L'IA est surchargée ou en panne. Réessaie dans quelques minutes.");
   if (r.status === 429) throw Error("Limite ou crédit atteint chez ton fournisseur d'IA.");
   throw Error(`L'IA a répondu une erreur (${r.status}). ${d.slice(0, 120)}`);
 }
-const H = { anthropic: k => ({ 'x-api-key': k, 'anthropic-version': '2023-06-01' }), openai: k => ({ authorization: `Bearer ${k}` }), gemini: k => ({ 'x-goog-api-key': k }) };
+const H = { anthropic: k => ({ 'x-api-key': k, 'anthropic-version': '2023-06-01' }), openai: k => ({ authorization: `Bearer ${k}` }), gemini: k => ({ 'x-goog-api-key': k }), mistral: k => ({ authorization: `Bearer ${k}` }), openrouter: k => ({ authorization: `Bearer ${k}`, 'x-title': 'Zapcut' }) };
+const CHAT = { openai: 'https://api.openai.com/v1/chat/completions', mistral: 'https://api.mistral.ai/v1/chat/completions', openrouter: 'https://openrouter.ai/api/v1/chat/completions' };
 async function models(provider, key) {
   if (provider === 'anthropic') return (await call('https://api.anthropic.com/v1/models?limit=50', H.anthropic(key))).data.map(m => ({ id: m.id, name: m.display_name || m.id }));
-  if (provider === 'openai') return (await call('https://api.openai.com/v1/models', H.openai(key))).data.filter(m => /^(gpt|o\d|chatgpt)/.test(m.id) && !/audio|realtime|image|tts|transcribe|search|instruct|codex|3\.5/.test(m.id)).sort((a, b) => b.created - a.created).map(m => ({ id: m.id, name: m.id }));
+  if (provider === 'openai') return (await call('https://api.openai.com/v1/models', H.openai(key))).data.filter(m => /^(gpt|o\d|chatgpt)/.test(m.id) && !/audio|realtime|image|tts|transcribe|search|instruct|codex|-pro|3\.5/.test(m.id)).sort((a, b) => b.created - a.created).map(m => ({ id: m.id, name: m.id }));
+  if (provider === 'mistral') {
+    const seen = new Set();
+    return (await call('https://api.mistral.ai/v1/models', H.mistral(key))).data.filter(m => m.capabilities?.completion_chat && m.capabilities?.vision && !m.archived && !m.deprecation && !seen.has(m.id) && seen.add(m.id)).sort((a, b) => /latest/.test(b.id) - /latest/.test(a.id)).map(m => ({ id: m.id, name: m.id }));
+  }
+  if (provider === 'openrouter') {
+    await call('https://openrouter.ai/api/v1/key', H.openrouter(key)); /* la liste est publique : on vérifie la clé à part */
+    const l = (await call('https://openrouter.ai/api/v1/models', H.openrouter(key))).data.filter(m => m.architecture?.input_modalities?.includes('image') && !(+m.pricing?.prompt < 0)), free = m => /:free$/.test(m.id);
+    return l.sort((a, b) => free(b) - free(a)).map(m => ({ id: m.id, name: (m.name || m.id).replace(/\s*\(free\)/i, '') + (free(m) ? ' (gratuit)' : ' (payant)') }));
+  }
   return ((await call('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', H.gemini(key))).models || []).filter(m => /gemini/.test(m.name) && m.supportedGenerationMethods?.includes('generateContent') && !/image|tts|audio|embedding|live|robotics|computer/.test(m.name)).map(m => ({ id: m.name.replace('models/', ''), name: m.displayName || m.name }));
 }
 async function ask(prompt, images) {
@@ -81,9 +100,11 @@ async function ask(prompt, images) {
   if (provider === 'anthropic') {
     const r = await call('https://api.anthropic.com/v1/messages', H.anthropic(key), { model, max_tokens: 16000, messages: [{ role: 'user', content: [...images.map(data => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } })), { type: 'text', text: prompt }] }] });
     out = r.content?.filter(b => b.type === 'text').map(b => b.text).join('');
-  } else if (provider === 'openai') {
-    const r = await call('https://api.openai.com/v1/chat/completions', H.openai(key), { model, messages: [{ role: 'user', content: [...images.map(d => ({ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${d}` } })), { type: 'text', text: prompt }] }] });
-    out = r.choices?.[0]?.message?.content;
+  } else if (CHAT[provider]) {
+    const r = await call(CHAT[provider], H[provider](key), { model, messages: [{ role: 'user', content: [...images.map(d => ({ type: 'image_url', image_url: provider === 'mistral' ? `data:image/jpeg;base64,${d}` : { url: `data:image/jpeg;base64,${d}` } })), { type: 'text', text: prompt }] }] });
+    const c = r.choices?.[0]?.message?.content;
+    out = Array.isArray(c) ? c.filter(p => p.type === 'text').map(p => p.text).join('') : c;
+    if (!out && r.error) throw Error("Ce modèle n'est pas disponible en ce moment. Choisis-en un autre dans les réglages.");
   } else {
     const r = await call(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, H.gemini(key), { contents: [{ role: 'user', parts: [...images.map(data => ({ inline_data: { mime_type: 'image/jpeg', data } })), { text: prompt }] }] });
     out = r.candidates?.[0]?.content?.parts?.filter(p => !p.thought).map(p => p.text || '').join('');
@@ -101,7 +122,7 @@ async function hydrate(p, trusted) {
     if (response) return null;
   }
   const media = {};
-  for (const [k, s] of Object.entries(p.src)) if (typeof s?.path === 'string' && fs.existsSync(s.path)) media[k] = register(s.path);
+  for (const [k, s] of Object.entries(p.src).slice(0, 500)) if (/^s\d+$/.test(k) && typeof s?.path === 'string' && fs.existsSync(s.path)) media[k] = register(s.path);
   return { project: p, media, perso: typeof p.perso?.path === 'string' && fs.existsSync(p.perso.path) ? register(p.perso.path) : null };
 }
 const handle = (n, f) => ipcMain.handle(n, async (e, ...a) => {
@@ -196,7 +217,10 @@ else {
   app.whenReady().then(() => {
     protocol.handle('zapcut', serve);
     session.defaultSession.setPermissionRequestHandler((_, p, cb) => cb(p === 'clipboard-sanitized-write'));
+    session.defaultSession.setPermissionCheckHandler((_, p) => p === 'clipboard-sanitized-write');
+    session.defaultSession.on('will-download', (e, item) => { if (!item.getURL().startsWith('blob:' + ORIGIN)) e.preventDefault(); });
     create();
   });
+  app.on('web-contents-created', (_, c) => c.on('will-attach-webview', e => e.preventDefault()));
   app.on('window-all-closed', () => app.quit());
 }

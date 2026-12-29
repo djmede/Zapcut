@@ -15,6 +15,9 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
+      - run: node node_modules/electron/install.js
+      - name: Essai complet
+        run: npm test
       - run: npm run exe
       - name: Installer comme une personne, avec captures
         shell: pwsh

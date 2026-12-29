@@ -1,14 +1,15 @@
 {
   "name": "zapcut",
   "productName": "Zapcut",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Le montage vidéo rapide pour les créateurs et leurs monteurs",
   "author": "mede",
   "private": true,
   "main": "desktop/main.js",
   "scripts": {
     "start": "electron .",
-    "exe": "electron-builder --win nsis --x64 --publish never"
+    "exe": "electron-builder --win nsis --x64 --publish never",
+    "test": "node tests/essai.mjs"
   },
   "build": {
     "appId": "fr.djmede.zapcut",
@@ -47,13 +48,27 @@
       "owner": "djmede",
       "repo": "Zapcut"
     },
-    "copyright": "Copyright © 2026 mede"
+    "copyright": "Copyright © 2026 mede",
+    "electronFuses": {
+      "runAsNode": false,
+      "enableCookieEncryption": true,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "grantFileProtocolExtraPrivileges": false
+    }
   },
   "devDependencies": {
     "electron": "^45.8.2",
-    "electron-builder": "^26.18.0"
+    "electron-builder": "^26.18.0",
+    "playwright-core": "^1.66.1"
   },
   "dependencies": {
     "electron-updater": "^6.8.11"
+  },
+  "overrides": {
+    "semver": "^7.8.6",
+    "tar": "^8.0.2"
   }
 }
