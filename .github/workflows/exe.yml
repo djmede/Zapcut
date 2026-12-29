@@ -1,47 +1,92 @@
-name: Fabriquer le .exe
+name: Essayer, fabriquer et publier Zapcut
+# Sur main : essaie tout puis publie. Sur une branche essai/... : essaie tout, ne publie rien.
 on:
   push:
-    branches: [main]
-    paths-ignore: ['**.md', 'docs/**', '.github/workflows/essai.yml']
+    branches: [main, 'essai/**']
+    paths-ignore: ['**.md', 'docs/**']
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 concurrency:
-  group: exe
+  group: exe-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   exe:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      Z: natif/bin/Release/net10.0-windows10.0.19041.0/Zapcut.exe
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 22
-      - run: npm ci
-      - run: node node_modules/electron/install.js
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: 10.0.x
+      - run: npm ci && node node_modules/electron/install.js
       - name: Moteur des sous-titres, compilé depuis le code officiel
         run: npm run moteur
-      - name: Essai complet
-        run: npm test
-      - run: npm run exe
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      - name: Vérifier que Zapcut démarre
-        shell: pwsh
+      - run: node natif/ffmpeg.mjs
+      - name: Résultats de référence, tirés de l'ancienne version
+        run: for f in actions mots images sons; do node natif/tests/$f.mjs || exit 1; done
+      - run: dotnet build natif/Zapcut.Natif.csproj -c Release -v q --nologo
+      - name: Essais du cœur, des IA simulées, des attaques et de l'export
         run: |
-          $p = Start-Process -FilePath dist/win-unpacked/Zapcut.exe -ArgumentList '--smoke-test' -Wait -PassThru
-          Get-Content smoke.txt
-          if ($p.ExitCode -ne 0) { throw "Zapcut ne démarre pas (code $($p.ExitCode))" }
-      - name: Mettre le .exe dans les versions
-        shell: bash
+          mal=0; e() { echo "::group::$*"; "./$Z" "$@" 2>&1 | cut -c1-600; [ ${PIPESTATUS[0]} = 0 ] || { echo "::error::échec : $1"; mal=1; }; echo "::endgroup::"; }
+          e --essai-mots natif/tests/ref; e --essai-actions natif/tests/ref; e --essai-projets natif/tests/ref app/exemple.mp4; e --essai-son natif/tests/ref; e --essai-images natif/tests/ref processeur; e --essai-ia; e --essai-export app/exemple.mp4 tests/voix.mp4; exit $mal
+      - name: Vraie IA des sous-titres, avec une vraie voix
+        run: |
+          curl -fsSL -o ggml-base-q5_1.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin
+          echo "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898  ggml-base-q5_1.bin" | sha256sum -c
+          "./$Z" --essai-voix tests/jfk.wav ggml-base-q5_1.bin
+      - name: Essais de la fenêtre
+        working-directory: natif
+        run: |
+          mal=0; mkdir -p ../dist/ecrans; for p in usage boutons pro pro-boutons ia sous; do echo "::group::$p"; "../$Z" "--essai-fenetre=" --partie=$p --processeur 2>&1 | cut -c1-600; [ ${PIPESTATUS[0]} = 0 ] || { echo "::error::échec : $p"; mal=1; }; echo "::endgroup::"; done; exit $mal
+      - name: Fabriquer l'installateur, et une fausse version suivante pour l'essai
+        run: node natif/installateur.mjs 9.9.9 dist/v9 && node natif/installateur.mjs
+      - name: Installer, choisir les icônes, mettre à jour, désinstaller
+        shell: powershell
+        run: ./natif/tests/installateur.ps1 -Partie natif
+      - name: La dernière version Electron passe à la version native
+        shell: powershell
+        run: |
+          curl.exe -fsSL -o ancien.exe https://github.com/djmede/Zapcut/releases/download/v0.6.0/Zapcut-Setup.exe
+          ./natif/tests/installateur.ps1 -Partie ancienne -Ancien "$pwd\ancien.exe"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: essai
+          path: dist/essai
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          name: installateur
+          path: |
+            dist/installateur/Zapcut-Setup.exe
+            dist/installateur/Zapcut-Setup.exe.blockmap
+            dist/installateur/latest.yml
+          if-no-files-found: error
+  publier:
+    needs: exe
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: installateur
+      - name: Mettre l'installateur dans les versions
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          F="dist/Zapcut-Setup.exe dist/Zapcut-Setup.exe.blockmap dist/latest.yml"
-          V="v$(node -p "require('./package.json').version")"
-          if gh release view "$V" >/dev/null 2>&1; then
-            gh release upload "$V" $F --clobber
-          else
-            gh release create "$V" $F --target "$GITHUB_SHA" --title "Zapcut $V" --notes "Télécharge Zapcut-Setup.exe, puis double-clique dessus pour l'installer."
-          fi
+          V="v$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' natif/Zapcut.Natif.csproj)"; F="Zapcut-Setup.exe Zapcut-Setup.exe.blockmap latest.yml"
+          grep -qx "version: ${V#v}" latest.yml
+          if gh release view "$V" >/dev/null 2>&1; then gh release upload "$V" $F --clobber; else gh release create "$V" $F --target "$GITHUB_SHA" --title "Zapcut $V" --notes "Télécharge Zapcut-Setup.exe, puis double-clique dessus pour l'installer."; fi

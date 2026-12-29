@@ -1,0 +1,2 @@
+/* Sert la fausse mise à jour pendant tests/installateur.ps1, à ce PC seulement. */
+const h=require('http'),f=require('fs'),p=require('path');h.createServer((q,r)=>{const x=p.join(process.argv[2],p.basename(q.url.split('?')[0]));if(!f.existsSync(x)){r.statusCode=404;return r.end()}r.setHeader('content-length',f.statSync(x).size);f.createReadStream(x).pipe(r)}).listen(8055,'127.0.0.1');setTimeout(()=>process.exit(),240000);

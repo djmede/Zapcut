@@ -15,7 +15,10 @@ namespace Zapcut;
 /// La fenêtre de Zapcut : l'image, la barre de lecture, la bande et les fenêtres posées par-dessus. Le panneau de droite est dans Panneau.cs.
 sealed partial class Fenetre : Window
 {
-    public static string Dossier = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Zapcut Natif"); static string Dernier => Path.Combine(Dossier, "dernier.zapcut"); static string Vu => Path.Combine(Dossier, "bienvenue");
+    public static string Dossier = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Zapcut"); static string Dernier => Path.Combine(Dossier, "dernier.zapcut");
+    /// Le montage à rouvrir : le nôtre, sinon celui laissé par la version Electron (0.6.0 et avant), dans le même dossier.
+    internal static string? ARouvrir => new[] { Dernier, Path.Combine(Dossier, "dernier-projet.json") }.FirstOrDefault(File.Exists);
+    static string Vu => Path.Combine(Dossier, "bienvenue");
     internal readonly Edition e = new(); internal readonly Apercu apercu; readonly Grid racine = new(), app = new(); readonly DockPanel tete = new() { Margin = new(12, 8, 12, 8) }, barre = new() { Margin = new(12, 6, 12, 6), LastChildFill = true }; readonly Grid scene = new() { ClipToBounds = true }; readonly DockPanel panneau = new() { ClipToBounds = true };
     readonly Border dit, voile = new() { Visibility = Visibility.Collapsed }; readonly TextBlock message = new() { FontSize = 15, TextWrapping = TextWrapping.Wrap }, heure = new() { FontSize = 14, Foreground = Ui.C("dim"), VerticalAlignment = VerticalAlignment.Center, Margin = new(10, 0, 0, 0) };
     readonly Curseur position = new(0, 1, .01, 0) { Margin = new(10, 0, 0, 0) }; readonly ButtonBase annuler, retablir, exporter, lire; readonly System.Windows.Shapes.Path triangle = new() { Fill = Ui.C("bg"), Data = Geometry.Parse(Lecture) }; const string Lecture = "M7,4 L20,12 L7,20 Z", Arret = "M6,4 h4 v16 H6 Z M14,4 h4 v16 h-4 Z";
@@ -47,7 +50,7 @@ sealed partial class Fenetre : Window
         Loaded += async (_, _) =>
         {
             if (pro) ChangerMode(true); else Tout(); Focus();
-            if (fichier != null) { if (EstProjet(fichier)) await OuvrirProjet(Path.GetFullPath(fichier), false); else await Ajouter([Path.GetFullPath(fichier)]); } else if (mesure == 0) { if (File.Exists(Dernier)) await OuvrirProjet(Dernier, true); if (!File.Exists(Vu)) Bienvenue(); } pret = mesure == 0;
+            if (fichier != null) { if (EstProjet(fichier)) await OuvrirProjet(Path.GetFullPath(fichier), false); else await Ajouter([Path.GetFullPath(fichier)]); } else if (mesure == 0) { if (ARouvrir is { } dp) await OuvrirProjet(dp, true); if (!File.Exists(Vu)) Bienvenue(); } pret = mesure == 0;
             if (mesure > 0) { for (int i = 1; i < nb; i++) e.S.Over.Add(new() { Src = e.S.Clips[0].Src, T = 0, Out = e.S.Clips[0].Out, N = i % 2 + 1, Z = .3, X = .2 + .3 * (i - 1), Y = .75 }); for (double t = 2; t < e.Duree; t += 4) e.S.Fx.Add(Programme.Boum(t)); e.T = 0; Tout(); await Task.Delay(1500); apercu.Lire(); await Task.Delay(mesure * 1000); Console.WriteLine(apercu.Bilan()); Close(); }
         };
     }

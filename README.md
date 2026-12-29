@@ -8,12 +8,13 @@
 
 ## Le projet
 
-- `app/index.html` : toute l'application, affichée dans la fenêtre Windows
+- `natif/` : Zapcut, en C# (.NET 10, WPF), avec son installateur et ses mises à jour
+- `app/effets/` et `app/exemple.mp4` : la bibliothèque gratuite et la vidéo d'exemple
+- `app/index.html` et `desktop/` : l'ancienne version (Electron, jusqu'à la 0.6.0). Elle sert de référence : les essais vérifient que la version native donne les mêmes images et les mêmes montages
 - `docs/index.html` : le site
-- `desktop/` : la fenêtre Windows, l'installateur, les projets, les mises à jour et la clé d'IA
-- `.github/workflows/exe.yml` : fabrique le .exe à chaque changement de l'application. Pour une nouvelle version, change `version` dans `package.json`.
+- `.github/workflows/exe.yml` : essaie tout, fabrique l'installateur, l'essaie, puis le publie. Pour une nouvelle version, change `<Version>` dans `natif/Zapcut.Natif.csproj`.
 
-Sur PC : `npm ci`, `npm run moteur` (il faut cmake et un compilateur C++), `node node_modules/electron/install.js`, puis `npm start`.
+Sur PC, avec Node et le SDK .NET 10 : `npm ci`, `npm run moteur` (il faut cmake et un compilateur C++), `node natif/ffmpeg.mjs`, puis `dotnet run --project natif -c Release`. L'installateur : `node natif/installateur.mjs`.
 
 ## Ce qu'il sait faire
 
@@ -40,12 +41,12 @@ Sur PC : `npm ci`, `npm run moteur` (il faut cmake et un compilateur C++), `node
 L'application ne fournit pas d'IA : chaque utilisateur apporte la sienne.
 
 - **Autre IA** : copier la demande dans ChatGPT, Gemini, etc., puis coller la réponse.
-- **Mon IA** : dans la version Windows, avec sa propre clé (Claude, ChatGPT ou Gemini), chiffrée sur le PC. Quand la page est ouverte dans Claude, avec le compte de l'utilisateur.
+- **Mon IA** : dans la version Windows, avec sa propre clé (Claude, ChatGPT, Gemini, Mistral ou OpenRouter), chiffrée sur le PC. L'IA peut modifier tout le montage ; on peut l'arrêter, et annuler tout ce qu'elle a fait d'un seul clic.
 
 ## Limites actuelles
 
 - Les effets sont dessinés par le code, pas générés par IA (pas de décor remplacé ni d'objet ajouté)
-- L'export dure aussi longtemps que la vidéo, page ouverte
+- Export en 1080p maximum ; sa durée dépend du PC et des effets
 - Les sous-titres se trompent sur les prénoms, l'argot et quand il y a du bruit ; la coupe des silences demande une voix claire
 
 ## À faire
@@ -55,4 +56,4 @@ L'application ne fournit pas d'IA : chaque utilisateur apporte la sienne.
 
 ## Composants
 
-Zapcut utilise [Electron](https://www.electronjs.org) (MIT), [electron-updater](https://www.electron.build) (MIT), [whisper.cpp](https://github.com/ggml-org/whisper.cpp) et les modèles Whisper (MIT), et la police [Rubik](https://github.com/googlefonts/rubik) (OFL). Les effets, la musique, les images de démonstration et la bande-annonce ont été créés pour Zapcut. `tests/jfk.wav` est un extrait du discours de John F. Kennedy de 1961, dans le domaine public.
+Zapcut utilise .NET, [FFmpeg](https://ffmpeg.org) (LGPL), [whisper.cpp](https://github.com/ggml-org/whisper.cpp) et les modèles Whisper (MIT), SkiaSharp, NAudio, OpenTK (MIT) et la police [Rubik](https://github.com/googlefonts/rubik) (OFL). La liste complète est dans [natif/LICENCES.txt](natif/LICENCES.txt). Les effets, la musique, les images de démonstration et la bande-annonce ont été créés pour Zapcut. `tests/jfk.wav` est un extrait du discours de John F. Kennedy de 1961, dans le domaine public.

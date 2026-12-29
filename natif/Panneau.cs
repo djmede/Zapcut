@@ -64,7 +64,7 @@ sealed partial class Fenetre
             Ui.P(o.Kf.Count > 0 ? $"{o.Kf.Count} images clés. Déplace le curseur, change un réglage : le mouvement se fait entre les deux." : "Pour animer, choisis un mouvement ou pose une image clé."), Ui.Bts(cles),
             Ui.Bts(Pre("Zoom lent", m => [K(m, 0), K(m, L, k => k.Z *= 1.3)]), Pre("Arrive de gauche", m => [K(m, 0, k => k.X = -.4), K(m, fin)]), Pre("Arrive du bas", m => [K(m, 0, k => k.Y = 1.4), K(m, fin)]), Pre("Apparaît", m => [K(m, 0, k => { k.Z *= .2; k.O = 0; }), K(m, fin)]), Pre("Tourne", m => [K(m, 0, k => k.R = 0), K(m, L, k => k.R = 360)]), Pre("Traverse", m => [K(m, 0, k => k.X = -.4), K(m, L, k => k.X = 1.4)])));
     }
-    UIElement Pastilles(string coul, Action<string> f) => Ui.Bts(Teintes.Select(t => { var b = Ui.Btn("", () => Agir(() => f(t.k)), "Pastille", coul == t.k, t.n); b.Background = Ui.Hex(t.k); b.ToolTip = t.n; return b; }));
+    UIElement Pastilles(string coul, Action<string> f, bool blancFin = false) => Ui.Bts((blancFin ? Teintes.OrderBy(t => t.k == "#ffffff") : Teintes.AsEnumerable()).Select(t => { var b = Ui.Btn("", () => Agir(() => f(t.k)), "Pastille", coul == t.k, t.n); b.Background = Ui.Hex(t.k); b.ToolTip = t.n; return b; }));
     ButtonBase Tuile(string cle, string nom, Func<SkiaSharp.SKImage> dessin, Action f, bool? on = null)
     {
         var im = new System.Windows.Shapes.Rectangle { RadiusX = 11, RadiusY = 11 }; void Montrer(BitmapSource b) => im.Fill = new ImageBrush(b) { Stretch = Stretch.UniformToFill }; if (Vignettes.Donner(cle, dessin, Dispatcher, Montrer) is { } p) Montrer(p); var cadre = new Seize { Child = im, Margin = new(0, 0, 0, 0) };
