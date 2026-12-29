@@ -2,7 +2,7 @@
 <html lang="fr"><head><meta charset="utf-8">
 <title>Zapcut, le montage vidéo tout simple</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Zapcut est un éditeur vidéo très simple pour Windows et le navigateur. Monte avec des boutons, avec une phrase, ou laisse-le faire.">
+<meta name="description" content="Zapcut aide les créateurs et leurs monteurs à gagner du temps : silences coupés, première version automatique, effets et plusieurs pistes.">
 <meta property="og:title" content="Zapcut"><meta property="og:description" content="Le montage vidéo tout simple, avec des effets spectaculaires.">
 <link rel="icon" href="icon.png"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;900&display=swap">
 <style>
@@ -18,31 +18,38 @@ a{color:inherit}img,video{max-width:100%;height:auto;display:block}:focus-visibl
 header{display:flex;align-items:center;gap:10px;padding-block:16px;font-weight:900;font-size:22px}header img{width:38px}header a{margin-left:auto;font-size:16px;font-weight:500}
 .hero{padding-block:clamp(20px,4vw,48px) 28px;display:grid;gap:20px}.hero p{font-size:20px;max-width:56ch;color:var(--dim)}.row{display:flex;flex-wrap:wrap;gap:12px}
 .hero small{font-size:15px;color:var(--dim)}
-.film{padding:0;background:#071c1f}.film video{width:100%;max-height:78vh;object-fit:cover}
+.film{padding:0;position:relative;background:#071c1f;overflow:hidden}.film canvas{display:block;width:100%;aspect-ratio:16/9;max-height:80vh;object-fit:cover;background:url(demo.jpg) center/cover}.film video{position:absolute;width:2px;height:2px;opacity:.01;pointer-events:none}.film input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize;touch-action:pan-y}#bar{position:absolute;top:0;bottom:0;left:50%;width:4px;margin-left:-2px;background:#fff;pointer-events:none}#bar::after{content:"";position:absolute;top:50%;left:50%;width:46px;height:46px;margin:-23px;border-radius:50%;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230c2a2e' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 7l-5 5 5 5M15 7l5 5-5 5'/%3E%3C/svg%3E") center/26px no-repeat}.film input:focus-visible~video{outline:0}.film:focus-within #bar{background:var(--sun)}.film b{position:absolute;bottom:16px;background:#071c1fdd;border-radius:10px;padding:6px 14px;pointer-events:none}.film .l{left:16px}.film .r{right:16px}
 .ways{background:#ffd9a0;color:#2b1a12;padding-block:clamp(44px,7vw,88px);display:grid;gap:28px}.ways ul{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:28px}.ways li{display:grid;gap:8px;align-content:start}.ways q{display:block;quotes:"« " " »";font-weight:700;background:#fff1d9;border-radius:14px;padding:12px 16px}
-.fx{padding-block:clamp(44px,7vw,88px);display:grid;gap:24px}.fx ul{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}.fx li{background:var(--up);border-radius:14px;overflow:hidden;text-align:center;font-size:16px}.fx li img{width:100%}.fx span{display:block;padding:8px}
+.fx{padding-block:clamp(44px,7vw,88px);display:grid;gap:24px}.fx ul{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}.fx button{all:unset;box-sizing:border-box;cursor:pointer;display:block;width:100%;background:var(--up);border-radius:14px;overflow:hidden;text-align:center;font-size:16px}.fx button:focus-visible{outline:3px solid var(--sun);outline-offset:3px}.fx li img{width:100%}.fx span{display:block;padding:8px}
 .shot{background:#071c1f;padding-block:clamp(36px,6vw,72px);display:grid;gap:22px}.shot img{border-radius:14px;width:100%}
 .get{background:var(--hot);color:var(--dark);padding-block:clamp(44px,7vw,88px);display:grid;gap:22px}.get ol{margin:0;padding-left:1.3em;display:grid;gap:8px;max-width:64ch}.get .m{background:var(--dark);color:#fff;justify-self:start}
 .qa{padding-block:clamp(44px,7vw,88px);display:grid;gap:18px}.qa div{max-width:68ch}.qa p{color:var(--dim)}
 footer{padding-block:24px 40px;color:var(--dim);display:flex;flex-wrap:wrap;gap:20px;font-size:16px}
 </style></head><body>
 <header><img src="icon.png" alt="">Zapcut<a href="#telecharger">Télécharger</a></header>
-<section class="hero"><h1>Le montage vidéo, sans prise de tête</h1><p>Mets tes vidéos, touche un effet ou écris ce que tu veux. Zapcut coupe, ralentit et fait tout exploser au bon moment.</p>
+<section class="hero"><h1>Monte plus vite, sans prise de tête</h1><p>Pour les créateurs et leurs monteurs. Zapcut coupe les silences, prépare une première version et pose les effets. Toi, tu affines.</p>
 <div class="row"><a class="b m" href="https://github.com/djmede/Zapcut/releases/latest/download/Zapcut-Setup.exe">Télécharger pour Windows</a><a class="b" href="app/">Essayer dans le navigateur</a></div><small>Environ 120 Mo. Sur Mac ou téléphone, essaie la version navigateur.</small></section>
-<section class="film"><video id="film" src="demo.mp4" poster="demo.jpg" muted loop playsinline preload="metadata" aria-label="Exemple monté avec Zapcut : un skateur saute au ralenti devant une explosion"></video></section>
+<section class="film"><canvas id="cmp" width="960" height="540"></canvas><i id="bar"></i><b class="l">Avant</b><b class="r">Après</b><input type="range" id="cut" min="0" max="100" value="50" aria-label="Comparer avant et après le montage"><video id="film" src="avant-apres.mp4" muted loop playsinline preload="auto"></video></section>
 <section class="ways"><h2>Trois façons de monter, au choix</h2><ul>
 <li><h3>Avec les boutons</h3><p>Couper, ralentir, ajouter du texte, de la musique ou un effet : tout est sur un seul écran.</p></li>
 <li><h3>Avec une phrase</h3><p>Décris le résultat et Zapcut s'en occupe.</p><q>Montage de 15 s, nerveux, musique suspense</q></li>
-<li><h3>En automatique</h3><p>Il garde les passages qui bougent le plus, coupe en rythme et pose les effets. Sans IA.</p></li></ul></section>
-<section class="fx"><h2>14 effets à poser d'un geste</h2><ul id="fx"></ul></section>
-<section class="shot"><h2>Un seul écran, rien à chercher</h2><img src="ecran.png" width="1280" height="820" loading="lazy" alt="L'écran de Zapcut : l'aperçu de la vidéo, la bande des plans et la liste des effets"></section>
+<li><h3>En automatique</h3><p>Un clic pour enlever les silences, un autre pour une première version coupée en rythme. Sans IA.</p></li></ul></section>
+<section class="fx"><h2>14 effets à poser d'un geste</h2><p>Passe la souris ou touche un effet pour le voir.</p><ul id="fx"></ul></section>
+<section class="shot"><h2>Simple pour aller vite, Pro pour tout contrôler</h2><p>Les outils sont les mêmes dans les deux modes. Tu passes de l'un à l'autre quand tu veux, sans perdre ton montage.</p>
+<h3>Mode Pro</h3><p>Pistes vidéo et son, images clés, aimant et raccourcis : les monteurs retrouvent leurs habitudes.</p><img src="ecran-pro.webp" width="1280" height="800" loading="lazy" alt="Le mode Pro : médias à gauche, aperçu au centre, réglages à droite, timeline à plusieurs pistes en bas">
+<h3>Mode Simple</h3><p>De gros boutons et une seule bande à regarder.</p><img src="ecran.webp" width="1280" height="800" loading="lazy" alt="Le mode Simple : aperçu de la vidéo, bande des plans et liste des effets"></section>
 <section class="get" id="telecharger"><h2>Installer Zapcut</h2><ol><li>Télécharge le fichier et double-clique dessus.</li><li>Si Windows affiche « éditeur inconnu », c'est parce que le fichier n'est pas encore signé. Clique sur « Informations complémentaires », puis «&nbsp;Exécuter quand même&nbsp;».</li><li>Zapcut s'ouvre tout seul. Tu peux commencer.</li></ol><a class="b m" href="https://github.com/djmede/Zapcut/releases/latest/download/Zapcut-Setup.exe">Télécharger pour Windows</a></section>
 <section class="qa"><h2>Bon à savoir</h2>
 <div><h3>Faut-il une IA ?</h3><p>Non. Si tu veux en utiliser une, la version Windows accepte ta propre clé Claude, ChatGPT ou Gemini. Ton fournisseur te facture l'utilisation.</p></div>
 <div><h3>Où vont mes vidéos ?</h3><p>Elles restent sur ton appareil. Si tu montes avec ta clé d'IA, quelques images lui sont envoyées pour choisir les passages.</p></div>
 <div><h3>Peut-il ajouter un dragon ou changer le décor ?</h3><p>Pas encore. Les effets sont dessinés par Zapcut, pas générés par une IA.</p></div></section>
 <footer><span>Zapcut</span><a href="https://github.com/djmede/Zapcut">Code sur GitHub</a><a href="app/">Version navigateur</a></footer>
-<script>{const n=['Explosion','Éclair','Onde de choc','Zoom','Secousse','Flash','Glitch','Vitesse','Étincelles','Confettis','Neige','Fumée','Vieille cassette','Fondu au noir'];
-document.getElementById('fx').innerHTML=n.map((x,i)=>`<li><img src="fx/${i+1}.jpg" width="208" height="130" loading="lazy" alt=""><span>${x}</span></li>`).join('');
-const v=document.getElementById('film');if(matchMedia('(prefers-reduced-motion:reduce)').matches)v.controls=true;else{v.autoplay=true;v.play().catch(()=>v.controls=true)}}</script>
+<script>{const $=i=>document.getElementById(i),calm=matchMedia('(prefers-reduced-motion:reduce)').matches,n=['Explosion','Éclair','Onde de choc','Zoom','Secousse','Flash','Glitch','Vitesse','Étincelles','Confettis','Neige','Fumée','Vieille cassette','Fondu au noir'];
+$('fx').innerHTML=n.map((x,i)=>`<li><button data-i="${i+1}" aria-label="Voir l'effet ${x}"><img src="fx/${i+1}.jpg" width="312" height="195" alt=""><span>${x}</span></button></li>`).join('');
+const play=(b,on)=>{const im=b.querySelector('img'),u=`fx/${b.dataset.i}.${on?'webp':'jpg'}`;if(!im.src.endsWith(u))im.src=u};
+document.querySelectorAll('#fx button').forEach(b=>{b.onclick=()=>play(b,b.querySelector('img').src.endsWith('jpg'));if(!calm){b.onpointerenter=e=>e.pointerType==='mouse'&&play(b,true);b.onpointerleave=e=>e.pointerType==='mouse'&&play(b,false);b.onfocus=()=>b.matches(':focus-visible')&&play(b,true);b.onblur=()=>play(b,false)}});
+/* La vidéo contient les deux versions, l'une au-dessus de l'autre : elles restent toujours synchronisées. */
+const v=$('film'),c=$('cmp').getContext('2d');let p=.5;const draw=()=>{if(v.readyState<2)return;c.drawImage(v,0,540,960,540,0,0,960,540);const w=Math.round(p*960);if(w)c.drawImage(v,0,0,w,540,0,0,w,540)};
+$('cut').oninput=e=>{p=e.target.value/100;$('bar').style.left=p*100+'%';draw()};v.onseeked=v.onloadeddata=draw;
+if(calm)v.currentTime=4.7;else{const loop=()=>{draw();requestAnimationFrame(loop)};v.play().then(loop).catch(()=>{v.currentTime=4.7})}}</script>
 </body></html>

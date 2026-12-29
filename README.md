@@ -1,6 +1,6 @@
 # Zapcut
 
-Éditeur vidéo très simple, qui marche dans le navigateur. Tout peut se faire avec des boutons ; l'IA est facultative.
+Éditeur vidéo pour les créateurs, les influenceurs et leurs monteurs. Le but : gagner du temps. Tout peut se faire avec des boutons ; l'IA est facultative.
 
 ## Essayer
 
@@ -18,6 +18,11 @@ Sur PC : `npm ci`, `npx install-electron`, puis `npm start`.
 
 ## Ce qu'il sait faire
 
+- Deux modes avec les mêmes outils : **Simple** (gros boutons) et **Pro** (logiciel classique : médias, aperçu, réglages, timeline)
+- Plusieurs pistes : image dans l'image, sons, texte, effets
+- Images clés : position, échelle, rotation, opacité
+- Coupe des silences en un clic
+- Lumière, contraste, saturation, flou, fondus
 - Couper, ralentir, accélérer, déplacer et dupliquer des plans (vidéos et photos)
 - 14 effets : explosion, éclair, onde de choc, zoom, secousse, flash, glitch, vitesse, étincelles, confettis, neige, fumée, vieille cassette, fondu au noir
 - Transitions entre les plans, rotation, miroir

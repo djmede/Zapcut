@@ -1,7 +1,7 @@
 {
   "name": "zapcut",
   "productName": "Zapcut",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Éditeur vidéo très simple, avec ou sans IA",
   "author": "djmede",
   "private": true,
