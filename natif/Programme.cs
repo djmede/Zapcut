@@ -19,6 +19,7 @@ public static class Programme
         if (a is ["--essai-projets", var rp, var vp]) { Donnees(rp, vp); return ko > 0 ? 1 : 0; } if (a is ["--essai-images", var ri, var ou]) { Images(ri, ou == "carte"); return ko > 0 ? 1 : 0; } if (a is ["--essai-export", var ve, var vx]) { Catalogue.Base(); Exporter(ve, vx); return ko > 0 ? 1 : 0; }
         if (a is ["--essai-mots", var rm]) { Catalogue.Base(); EssaiIa.Mots(rm, Ok, Diff); return ko > 0 ? 1 : 0; } if (a is ["--essai-ia"]) { SansFenetre(); return ko > 0 ? 1 : 0; }
         if (a is ["--essai-maj"]) { SansFenetre(true); return ko > 0 ? 1 : 0; } if (a is ["--essai-voix", var vw, var vm]) { Fenetre.Dossier = Path.Combine(Path.GetTempPath(), $"zapcut-ia-{Guid.NewGuid():N}"); try { Task.Run(() => EssaiIa.VraieVoix(vw, vm, Ok)).GetAwaiter().GetResult(); } finally { Directory.Delete(Fenetre.Dossier, true); } return ko > 0 ? 1 : 0; }
+        if (a is [var vi] && vi.StartsWith("--vitrine=")) { Catalogue.Base(); Vitrine.Faire(vi[10..]); return 0; }
         if (a is ["--long", var vl]) { Long(vl); return 0; }
         if (a is ["--essai", var refs, var video, var voix]) { Donnees(refs, video); Catalogue.Base(); Actions(refs); EssaiIa.Mots(refs, Ok, Diff); Sons(refs); foreach (var carte in new[] { false, true }) Images(refs, carte); Catalogue.Base(); Exporter(video, voix); SansFenetre(); Console.WriteLine(ko > 0 ? $"{ko} problème(s)" : $"Tout est bon ({ok} vérifications)"); return ko > 0 ? 1 : 0; }
         Catalogue.Base(); if (a is ["--vitesse", var v2]) { Vitesse(v2); return 0; }

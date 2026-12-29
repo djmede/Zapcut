@@ -1,8 +1,10 @@
-# Zapcut
+# Zapcut (bêta)
 
 Éditeur vidéo pour les créateurs, les influenceurs et leurs monteurs. Le but : gagner du temps. Tout peut se faire avec des boutons ; l'IA est facultative.
 
 ## Essayer
+
+Zapcut est en version bêta : il peut rester des erreurs.
 
 - **Windows** : télécharge `Zapcut-Setup.exe` dans les [versions](https://github.com/djmede/Zapcut/releases/latest) et double-clique dessus. Windows peut afficher « éditeur inconnu », car le fichier n'est pas signé.
 

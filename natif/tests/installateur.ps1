@@ -33,11 +33,12 @@ function Coche($h) { [int][F]::SendMessage($h, 0xF0, [IntPtr]::Zero, [IntPtr]::Z
 function Zap { Get-Process Zapcut -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } }
 function Fermer { Zap | ForEach-Object { [void]$_.CloseMainWindow() }; [void](Attends { -not (Zap) } 8); Zap | Stop-Process -Force -ErrorAction SilentlyContinue }
 # Installe en cliquant. $b et $m : icones voulues. $ab et $am : cases attendues a l'ouverture.
-function Installer($b, $m, $ab, $am, $n) {
-  $p = Start-Process "$dist\installateur\Zapcut-Setup.exe" -PassThru; $h = Bouton $p 'Suivant'; Photo $hw "$n-1"; Clic $h
+function Installer($b, $m, $ab, $am, $n, $ouvre = $false) {
+  $p = Start-Process "$dist\installateur\Zapcut-Setup.exe" -PassThru; $h = Bouton $p 'Installer'; Photo $hw "$n-1"
   $cb = Bouton $p 'bureau'; $cm = Bouton $p 'marrer'; $x = (Coche $cb), (Coche $cm); Dit ($x[0] -eq $ab -and $x[1] -eq $am) "$n : cases a l'ouverture, bureau $($x[0]), menu $($x[1])"
   if ($x[0] -ne $b) { Clic $cb }; if ($x[1] -ne $m) { Clic $cm }; Start-Sleep -Milliseconds 400; Photo $hw "$n-2"; Clic (Bouton $p 'Installer')
-  $h = Bouton $p 'Fermer' 90; Photo $hw "$n-3"; Clic ([F]::Enfant($hw, 'Ouvrir Zapcut')); Start-Sleep -Milliseconds 300; Clic $h; [void]$p.WaitForExit(15000)
+  $h = Bouton $p 'Fermer' 90; Photo $hw "$n-3"; if ($ouvre) { $h = Bouton $p 'Ouvrir Zapcut' }; Clic $h; Dit ($p.WaitForExit(15000) -and $p.ExitCode -eq 0) "$n : l'installateur se ferme, code $($p.ExitCode)"
+  $la = Attends { Zap } $(if ($ouvre) { 30 } else { 4 }); Dit ($la -eq $ouvre) "$n : Zapcut ouvert $la, voulu $ouvre"; if ($la) { Start-Sleep 3; Fermer }
   Dit ((Test-Path $exe) -and (Test-Path $bureau) -eq $b -and (Test-Path $menu) -eq $m) "$n : installe, icone bureau $(Test-Path $bureau), menu $(Test-Path $menu)"
 }
 function Fumee($v) { $p = Start-Process $exe '--smoke-test' -PassThru -WorkingDirectory $env:TEMP; $f = $p.WaitForExit(45000); $r = (Get-Item $exe).VersionInfo.ProductVersion; Dit ($f -and $p.ExitCode -eq 0 -and $r -like "$v*") "Zapcut $r demarre, code $($p.ExitCode)" }
@@ -49,7 +50,7 @@ try {
     Installer $false $true $true $true 'premiere'
     $r = Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -like 'Zapcut*' }; Dit ($r.Publisher -ceq 'mede') "dans Windows : $($r.DisplayName), editeur $($r.Publisher), $([int]($r.EstimatedSize / 1024)) Mo"
     Fumee $neuve
-    Installer $true $false $false $true 'seconde'
+    Installer $true $false $false $true 'seconde' $true
     $srv = Serveur; Start-Process $exe '--update-test=8055' -WorkingDirectory $env:TEMP
     $ok = Attends { try { (Get-Item $exe).VersionInfo.ProductVersion -like '9.9.9*' } catch { $false } } 90; Dit $ok "mise a jour $neuve vers 9.9.9 toute seule"
     Dit (Attends { Zap } 40) 'Zapcut se rouvre apres la mise a jour'; Start-Sleep 3; Fermer; Dit ((Test-Path $bureau) -and -not (Test-Path $menu)) 'icones gardees comme choisies'
