@@ -25,7 +25,7 @@ async function serve(req) {
   const u = new URL(req.url);
   if (u.host !== 'app') return new Response(null, { status: 404 });
   if (u.pathname === '/' || u.pathname === '/index.html')
-    return new Response(await fs.promises.readFile(path.join(__dirname, '..', 'docs', 'app', 'index.html')), { headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': CSP } });
+    return new Response(await fs.promises.readFile(path.join(__dirname, '..', 'app', 'index.html')), { headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': CSP } });
   const file = u.pathname.startsWith('/media/') && media.get(u.pathname.slice(7));
   if (!file) return new Response(null, { status: 404 });
   let size;

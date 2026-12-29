@@ -28,7 +28,7 @@ footer{padding-block:24px 40px;color:var(--dim);display:flex;flex-wrap:wrap;gap:
 </style></head><body>
 <header><img src="icon.png" alt="">Zapcut<a href="#telecharger">Télécharger</a></header>
 <section class="hero"><h1>Monte plus vite, sans prise de tête</h1><p>Pour les créateurs et leurs monteurs. Zapcut coupe les silences, prépare une première version et pose les effets. Toi, tu affines.</p>
-<div class="row"><a class="b m" href="https://github.com/djmede/Zapcut/releases/latest/download/Zapcut-Setup.exe">Télécharger pour Windows</a><a class="b" href="app/">Essayer dans le navigateur</a></div><small>Environ 120 Mo. Sur Mac ou téléphone, essaie la version navigateur.</small></section>
+<div class="row"><a class="b m" href="https://github.com/djmede/Zapcut/releases/latest/download/Zapcut-Setup.exe">Télécharger pour Windows</a></div><small>Windows 10 et 11, environ 120 Mo.</small></section>
 <section class="film"><canvas id="cmp" width="960" height="540"></canvas><i id="bar"></i><b class="l">Avant</b><b class="r">Après</b><input type="range" id="cut" min="0" max="100" value="50" aria-label="Comparer avant et après le montage"><video id="film" src="avant-apres.mp4" muted loop playsinline preload="auto"></video></section>
 <section class="ways"><h2>Trois façons de monter, au choix</h2><ul>
 <li><h3>Avec les boutons</h3><p>Couper, ralentir, ajouter du texte, de la musique ou un effet : tout est sur un seul écran.</p></li>
@@ -38,12 +38,12 @@ footer{padding-block:24px 40px;color:var(--dim);display:flex;flex-wrap:wrap;gap:
 <section class="shot"><h2>Simple pour aller vite, Pro pour tout contrôler</h2><p>Les outils sont les mêmes dans les deux modes. Tu passes de l'un à l'autre quand tu veux, sans perdre ton montage.</p>
 <h3>Mode Pro</h3><p>Pistes vidéo et son, images clés, aimant et raccourcis : les monteurs retrouvent leurs habitudes.</p><img src="ecran-pro.webp" width="1280" height="800" loading="lazy" alt="Le mode Pro : médias à gauche, aperçu au centre, réglages à droite, timeline à plusieurs pistes en bas">
 <h3>Mode Simple</h3><p>De gros boutons et une seule bande à regarder.</p><img src="ecran.webp" width="1280" height="800" loading="lazy" alt="Le mode Simple : aperçu de la vidéo, bande des plans et liste des effets"></section>
-<section class="get" id="telecharger"><h2>Installer Zapcut</h2><ol><li>Télécharge le fichier et double-clique dessus.</li><li>Si Windows affiche « éditeur inconnu », c'est parce que le fichier n'est pas encore signé. Clique sur « Informations complémentaires », puis «&nbsp;Exécuter quand même&nbsp;».</li><li>Zapcut s'ouvre tout seul. Tu peux commencer.</li></ol><a class="b m" href="https://github.com/djmede/Zapcut/releases/latest/download/Zapcut-Setup.exe">Télécharger pour Windows</a></section>
+<section class="get" id="telecharger"><h2>Installer Zapcut</h2><ol><li>Télécharge le fichier et double-clique dessus.</li><li>Si Windows affiche « éditeur inconnu », c'est parce que le fichier n'est pas encore signé. Clique sur « Informations complémentaires », puis «&nbsp;Exécuter quand même&nbsp;».</li><li>Zapcut t'accueille et te guide pour ton premier montage. Les mises à jour se font ensuite dans l'appli.</li></ol><a class="b m" href="https://github.com/djmede/Zapcut/releases/latest/download/Zapcut-Setup.exe">Télécharger pour Windows</a></section>
 <section class="qa"><h2>Bon à savoir</h2>
 <div><h3>Faut-il une IA ?</h3><p>Non. Si tu veux en utiliser une, la version Windows accepte ta propre clé Claude, ChatGPT ou Gemini. Ton fournisseur te facture l'utilisation.</p></div>
 <div><h3>Où vont mes vidéos ?</h3><p>Elles restent sur ton appareil. Si tu montes avec ta clé d'IA, quelques images lui sont envoyées pour choisir les passages.</p></div>
 <div><h3>Peut-il ajouter un dragon ou changer le décor ?</h3><p>Pas encore. Les effets sont dessinés par Zapcut, pas générés par une IA.</p></div></section>
-<footer><span>Zapcut</span><a href="https://github.com/djmede/Zapcut">Code sur GitHub</a><a href="app/">Version navigateur</a></footer>
+<footer><span>Zapcut, par MEDE</span><a href="https://github.com/djmede/Zapcut">Code sur GitHub</a></footer>
 <script>{const $=i=>document.getElementById(i),calm=matchMedia('(prefers-reduced-motion:reduce)').matches,n=['Explosion','Éclair','Onde de choc','Zoom','Secousse','Flash','Glitch','Vitesse','Étincelles','Confettis','Neige','Fumée','Vieille cassette','Fondu au noir'];
 $('fx').innerHTML=n.map((x,i)=>`<li><button data-i="${i+1}" aria-label="Voir l'effet ${x}"><img src="fx/${i+1}.jpg" width="312" height="195" alt=""><span>${x}</span></button></li>`).join('');
 const play=(b,on)=>{const im=b.querySelector('img'),u=`fx/${b.dataset.i}.${on?'webp':'jpg'}`;if(!im.src.endsWith(u))im.src=u};

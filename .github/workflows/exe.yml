@@ -2,7 +2,7 @@ name: Fabriquer le .exe
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md', 'docs/*']
+    paths-ignore: ['**.md', 'docs/**', '.github/workflows/essai.yml']
   workflow_dispatch:
 permissions:
   contents: write

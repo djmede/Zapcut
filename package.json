@@ -2,8 +2,8 @@
   "name": "zapcut",
   "productName": "Zapcut",
   "version": "0.4.0",
-  "description": "Éditeur vidéo très simple, avec ou sans IA",
-  "author": "djmede",
+  "description": "Le montage vidéo rapide pour les créateurs et leurs monteurs",
+  "author": "MEDE",
   "private": true,
   "main": "desktop/main.js",
   "scripts": {
@@ -13,7 +13,7 @@
   "build": {
     "appId": "fr.djmede.zapcut",
     "files": [
-      "docs/app/**",
+      "app/**",
       "desktop/main.js",
       "desktop/preload.js",
       "desktop/icon.png"
@@ -46,7 +46,8 @@
       "provider": "github",
       "owner": "djmede",
       "repo": "Zapcut"
-    }
+    },
+    "copyright": "Copyright © 2026 MEDE"
   },
   "devDependencies": {
     "electron": "^45.8.2",
