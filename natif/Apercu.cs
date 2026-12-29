@@ -37,15 +37,23 @@ sealed class LecteurPlan
 /// L'aperçu : l'image, la lecture et le son du montage en cours.
 sealed class Apercu : Border
 {
-    readonly Edition e; readonly FrameworkElement ecran; readonly Dictionary<double, LecteurPlan> couches = []; readonly Dictionary<string, SKImage> photos = []; Mixeur? mix; double depart; readonly Stopwatch montre = new(); WaveOut? sortie; SKImage? demo; double td = -1; SKSurface? toile; Cx? dessin; GRRecordingContext? carte; (int, int) taille;
+    readonly Edition e; FrameworkElement ecran = null!; readonly Dictionary<double, LecteurPlan> couches = []; readonly Dictionary<string, SKImage> photos = []; Mixeur? mix; double depart; readonly Stopwatch montre = new(); WaveOut? sortie; SKImage? demo; double td = -1; SKSurface? toile; Cx? dessin; GRRecordingContext? carte; (int, int) taille;
     public bool Joue { get; private set; } public Action? Avance, Etat; readonly List<double> ecarts = []; long avant; int neuves; public int Images { get; private set; }
 
     public Apercu(Edition e, bool cpu)
     {
         this.e = e; Background = Ui.C("noir"); ClipToBounds = true;
-        if (cpu) { var x = new SKElement(); x.PaintSurface += (_, a) => Peindre(a.Surface, a.Info.Width, a.Info.Height); ecran = x; } else { var x = new SKGLElement(); x.PaintSurface += (_, a) => Peindre(a.Surface, a.BackendRenderTarget.Width, a.BackendRenderTarget.Height); ecran = x; }
-        Child = ecran; CompositionTarget.Rendering += Battre;
+        if (cpu) Processeur();
+        else
+        {
+            /* Pilote trop vieux, bureau à distance, PC virtuel : la carte graphique refuse au premier dessin. Le processeur prend le relais au lieu d'un plantage. */
+            Dispatcher.UnhandledException += (_, a) => { if (ecran is SKGLElement && Images == 0 && a.Exception.ToString() is var t && (t.Contains("OpenTK") || t.Contains("SKGLElement"))) { a.Handled = true; Processeur(); } };
+            try { var x = new SKGLElement(); x.PaintSurface += (_, a) => Peindre(a.Surface, a.BackendRenderTarget.Width, a.BackendRenderTarget.Height); Child = ecran = x; } catch (Exception) { Processeur(); }
+        }
+        CompositionTarget.Rendering += Battre;
     }
+    public bool SurCarte => ecran is SKGLElement;
+    void Processeur() { var x = new SKElement(); x.PaintSurface += (_, a) => Peindre(a.Surface, a.Info.Width, a.Info.Height); Child = ecran = x; }
     public void Fermer() { CompositionTarget.Rendering -= Battre; Pause(); Vider(); }
     public void Vider() { foreach (var c in couches.Values) c.Fermer(); couches.Clear(); foreach (var i in photos.Values) i.Dispose(); photos.Clear(); }
     /// Remet l'image d'accord avec le montage et le curseur.
