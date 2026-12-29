@@ -21,7 +21,7 @@ public static class Export
     }
 
     /// Calcule chaque image puis l'envoie à FFmpeg : aucune image perdue, quelle que soit la vitesse du PC.
-    public static void Creer(string sortie, int W, int H, double duree, float[] son, Action<SKCanvas, double> dessin, string enc, int ips = 30, Action<double>? avance = null, bool carte = true)
+    public static void Creer(string sortie, int W, int H, double duree, float[] son, Action<Cx, double> dessin, string enc, int ips = 30, Action<double>? avance = null, bool carte = true)
     {
         string wav = Path.Combine(Path.GetTempPath(), $"zapcut-{Guid.NewGuid():N}.wav"), part = sortie + ".part";
         try
@@ -29,7 +29,7 @@ public static class Export
             Wav(wav, son);
             using var p = Process.Start(Exe("-f", "rawvideo", "-pix_fmt", "bgra", "-s", $"{W}x{H}", "-r", $"{ips}", "-i", "-", "-i", wav, "-map", "0:v", "-map", "1:a",
                 "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=nv12", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
-                "-c:v", enc, "-b:v", H * W > 1300 * 720 ? "14M" : "9M", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-f", "mp4", part))!;
+                "-c:v", enc, "-b:v", H * W > 1000 * 1000 ? "14M" : "9M", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-f", "mp4", part))!;
             var err = p.StandardError.ReadToEndAsync(); int n = (int)Math.Round(duree * ips);
             using var b = new Toile(W, H, carte);
             try
@@ -44,6 +44,9 @@ public static class Export
         }
         finally { File.Delete(wav); File.Delete(part); }
     }
+    /// Exporte un projet. Le son vient tout prêt : le mixage des pistes arrive à l'étape 3.
+    public static void Projet(string sortie, Projet p, float[] son, string enc, Action<double>? avance = null, bool carte = true)
+    { var (L, H) = p.S.Taille; using var m = new Medias(p); Creer(sortie, L, H, p.S.Duree, son, (c, t) => { m.Oublier(t); Peinture.Composer(c, L, H, p.S, t, m.Image); }, enc, avance: avance, carte: carte); }
     static void Wav(string f, float[] s)
     {
         using var w = new BinaryWriter(File.Create(f)); int n = s.Length * 4;

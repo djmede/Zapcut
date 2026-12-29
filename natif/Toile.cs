@@ -8,7 +8,7 @@ namespace Zapcut;
 public sealed class Toile : IDisposable
 {
     readonly NativeWindow? gl; readonly GRContext? ctx; readonly SKSurface s; readonly SKImageInfo info; readonly SKBitmap sortie;
-    public bool Carte => ctx != null; public SKCanvas Dessin => s.Canvas;
+    public bool Carte => ctx != null; public Cx Dessin { get; }
     public Toile(int W, int H, bool carte = true)
     {
         info = new(W, H, SKColorType.Bgra8888, SKAlphaType.Premul); sortie = new(info); SKSurface? g = null;
@@ -21,12 +21,14 @@ public sealed class Toile : IDisposable
             }
             catch (GLFWException) { }
         if (g == null) { ctx?.Dispose(); ctx = null; gl?.Dispose(); gl = null; }
-        s = g ?? SKSurface.Create(info);
+        s = g ?? SKSurface.Create(info); Dessin = new(s);
     }
+    /// Redevient la surface active quand plusieurs sont ouvertes.
+    public Toile Prendre() { gl?.Context.MakeCurrent(); return this; }
     public ReadOnlySpan<byte> Lire()
     {
         ctx?.Flush(); if (!s.ReadPixels(info, sortie.GetPixels(), sortie.RowBytes, 0, 0)) throw new System.IO.IOException("La carte graphique n'a pas rendu l'image.");
         return sortie.GetPixelSpan();
     }
-    public void Dispose() { s.Dispose(); ctx?.Dispose(); gl?.Dispose(); sortie.Dispose(); }
+    public void Dispose() { Prendre(); Dessin.Dispose(); s.Dispose(); ctx?.Dispose(); gl?.Dispose(); sortie.Dispose(); }
 }

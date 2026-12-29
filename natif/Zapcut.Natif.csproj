@@ -17,10 +17,13 @@
     <PackageReference Include="FFmpeg.AutoGen" Version="9.0.1.1" />
     <PackageReference Include="NAudio" Version="3.4.0" />
     <PackageReference Include="OpenTK" Version="4.9.4" />
+    <PackageReference Include="SkiaSharp.HarfBuzz" Version="4.159.0" />
     <PackageReference Include="SkiaSharp.Views.WPF" Version="4.159.0" />
   </ItemGroup>
   <ItemGroup>
     <None Include="ffmpeg/bin/*.dll;ffmpeg/bin/ffmpeg.exe" Link="ffmpeg/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="polices/*" Link="polices/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../app/effets/*.json" Link="effets/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="tests/energie.m4a" Link="energie.m4a" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

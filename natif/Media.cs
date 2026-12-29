@@ -59,8 +59,11 @@ public unsafe class Lecteur : IDisposable
 
 public unsafe class LecteurVideo(string fichier) : Lecteur(fichier, AVMediaType.AVMEDIA_TYPE_VIDEO)
 {
-    SwsContext* sws; bool prete; double pas = 1 / 30.0;
-    public int L => C->width; public int H => C->height;
+    SwsContext* sws; bool prete; double pas = 1 / 30.0; int? quart; SKBitmap? brut;
+    /// Quarts de tour à faire dans le sens des aiguilles d'une montre : un téléphone filme couché et l'écrit dans le fichier.
+    int Quart { get { if (quart == null) { var d = ffmpeg.av_packet_side_data_get(St->codecpar->coded_side_data, St->codecpar->nb_coded_side_data, AVPacketSideDataType.AV_PKT_DATA_DISPLAYMATRIX); double a = d == null ? 0 : -ffmpeg.av_display_rotation_get(*(int_array9*)d->data); quart = double.IsFinite(a) ? ((int)Math.Round(a / 90) % 4 + 4) % 4 : 0; } return quart.Value; } }
+    int Lp { get { var r = St->sample_aspect_ratio.num > 0 ? St->sample_aspect_ratio : C->sample_aspect_ratio; return r.num > 0 && r.den > 0 ? Math.Max(1, (int)Math.Round(C->width * (double)r.num / r.den)) : C->width; } }
+    public int L => Quart % 2 == 0 ? Lp : C->height; public int H => Quart % 2 == 0 ? C->height : Lp;
 
     /// Avance jusqu'à l'image visible à l'instant t et la copie dans b. Faux si b n'a pas besoin de changer.
     public bool Vers(double t, SKBitmap b, bool saut = false)
@@ -68,23 +71,23 @@ public unsafe class LecteurVideo(string fichier) : Lecteur(fichier, AVMediaType.
         if (saut) { Reculer(t); prete = false; }
         bool neuf = false;
         while (!prete || Instant + pas <= t + 1e-4) { if (!Suite()) break; prete = neuf = true; pas = Fr->duration > 0 ? Fr->duration * ffmpeg.av_q2d(St->time_base) : pas; }
-        if (neuf && Fr->width > 0) Copier(b);
+        if (neuf && Fr->width > 0) { if (Quart == 0) Copier(b); else { Copier(brut ??= new(new SKImageInfo(Lp, C->height, SKColorType.Bgra8888, SKAlphaType.Premul))); using var c = new SKCanvas(b); c.Translate(b.Width / 2f, b.Height / 2f); c.RotateDegrees(Quart * 90); c.DrawBitmap(brut, -brut.Width / 2f, -brut.Height / 2f, Cx.Lisse); } }
         return neuf;
     }
     void Copier(SKBitmap b)
     {
         if (sws == null)
         {
-            sws = ffmpeg.sws_getContext(L, H, (AVPixelFormat)Fr->format, b.Width, b.Height, AVPixelFormat.AV_PIX_FMT_BGRA, (int)SwsFlags.SWS_BILINEAR, null, null, null);
+            sws = ffmpeg.sws_getContext(C->width, C->height, (AVPixelFormat)Fr->format, b.Width, b.Height, AVPixelFormat.AV_PIX_FMT_BGRA, (int)SwsFlags.SWS_BILINEAR, null, null, null);
             if (sws == null) throw new IOException("Format d'image non pris en charge");
             /* Sans indication dans le fichier, la HD est en BT.709 et le reste en BT.601. */
-            int esp = Fr->colorspace == AVColorSpace.AVCOL_SPC_UNSPECIFIED ? (H >= 720 ? 1 : 5) : (int)Fr->colorspace;
+            int esp = Fr->colorspace == AVColorSpace.AVCOL_SPC_UNSPECIFIED ? (C->height >= 720 ? 1 : 5) : (int)Fr->colorspace;
             int_array4 k = *(int_array4*)ffmpeg.sws_getCoefficients(esp); ffmpeg.sws_setColorspaceDetails(sws, k, Fr->color_range == AVColorRange.AVCOL_RANGE_JPEG ? 1 : 0, k, 1, 0, 1 << 16, 1 << 16);
         }
         var d = new byte*[] { (byte*)b.GetPixels(), null, null, null }; var ls = new[] { b.RowBytes, 0, 0, 0 };
-        Ff.Ok(ffmpeg.sws_scale(sws, Fr->data, Fr->linesize, 0, H, d, ls), "Conversion impossible"); b.NotifyPixelsChanged();
+        Ff.Ok(ffmpeg.sws_scale(sws, Fr->data, Fr->linesize, 0, C->height, d, ls), "Conversion impossible"); b.NotifyPixelsChanged();
     }
-    public override void Dispose() { ffmpeg.sws_freeContext(sws); sws = null; base.Dispose(); }
+    public override void Dispose() { ffmpeg.sws_freeContext(sws); sws = null; brut?.Dispose(); base.Dispose(); }
 }
 
 public unsafe class LecteurSon(string fichier) : Lecteur(fichier, AVMediaType.AVMEDIA_TYPE_AUDIO)
