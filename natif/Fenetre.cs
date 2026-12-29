@@ -1,123 +1,172 @@
-using FFmpeg.AutoGen;
 using Microsoft.Win32;
-using NAudio.Wave;
-using SkiaSharp;
-using SkiaSharp.Views.Desktop;
-using SkiaSharp.Views.WPF;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 namespace Zapcut;
 
-/// Un plan décodé sur son propre fil, pour ne jamais bloquer la fenêtre.
-sealed class LecteurPlan
+/// La fenêtre de Zapcut : l'image, la barre de lecture, la bande et les fenêtres posées par-dessus. Le panneau de droite est dans Panneau.cs.
+sealed partial class Fenetre : Window
 {
-    readonly object verrou = new(); double voulu = -1; bool saut = true, stop; SKImage? montre, prochaine; public int Neuves; public string? Erreur; public Action? Prete;
-    public LecteurPlan(string f) => new Thread(() => Boucle(f)) { IsBackground = true }.Start();
-    public void Aller(double t, bool s) { lock (verrou) { voulu = Math.Max(0, t); saut |= s; Monitor.Pulse(verrou); } }
-    void Boucle(string f)
+    public static string Dossier = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Zapcut Natif"); static string Dernier => Path.Combine(Dossier, "dernier.zapcut"); static string Vu => Path.Combine(Dossier, "bienvenue");
+    internal readonly Edition e = new(); internal readonly Apercu apercu; readonly Grid racine = new(), app = new(); readonly DockPanel tete = new() { Margin = new(12, 8, 12, 8) }, barre = new() { Margin = new(12, 6, 12, 6), LastChildFill = true }; readonly Grid scene = new() { ClipToBounds = true }; readonly DockPanel panneau = new() { ClipToBounds = true };
+    readonly Border dit, voile = new() { Visibility = Visibility.Collapsed }; readonly TextBlock message = new() { FontSize = 15, TextWrapping = TextWrapping.Wrap }, heure = new() { FontSize = 14, Foreground = Ui.C("dim"), VerticalAlignment = VerticalAlignment.Center, Margin = new(10, 0, 0, 0) };
+    readonly Curseur position = new(0, 1, .01, 0) { Margin = new(10, 0, 0, 0) }; readonly ButtonBase annuler, retablir, exporter, lire; readonly System.Windows.Shapes.Path triangle = new() { Fill = Ui.C("bg"), Data = Geometry.Parse(Lecture) }; const string Lecture = "M7,4 L20,12 L7,20 Z", Arret = "M6,4 h4 v16 H6 Z M14,4 h4 v16 h-4 Z";
+    readonly ScrollViewer bande = new() { MaxHeight = 168, Background = Ui.C("bande"), HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false }; readonly Grid pistes = new() { Background = Brushes.Transparent, HorizontalAlignment = HorizontalAlignment.Left }; readonly Dictionary<string, Canvas> rangs = []; readonly System.Windows.Shapes.Rectangle tetelecture = new() { Fill = Brushes.White, Width = 2, HorizontalAlignment = HorizontalAlignment.Left, IsHitTestVisible = false }; readonly TranslateTransform ici = new();
+    readonly DispatcherTimer silence = new() { Interval = TimeSpan.FromSeconds(3.8) }, garde = new() { Interval = TimeSpan.FromMilliseconds(600) }; readonly int mesure; double pps = 40; bool bouge, pret, occupe; string? video; CancellationTokenSource? stopExport;
+    /* Les fenêtres de Windows, remplacées pendant l'essai automatique. */
+    internal Func<string, bool, string[]> Demander; internal Func<string, string, string?> Destination;
+
+    public Fenetre(string? fichier, int nb, int mesure, bool cpu)
     {
+        this.mesure = mesure; Title = "Zapcut"; Width = 1280; Height = 820; MinWidth = 420; MinHeight = 600; WindowStartupLocation = WindowStartupLocation.CenterScreen; Background = Ui.C("bg"); Foreground = Ui.C("ink"); FontFamily = Ui.Rubik; FontSize = 16; Focusable = true; FocusVisualStyle = null; UseLayoutRounding = true;
+        Demander = (f, n) => { var d = new OpenFileDialog { Filter = f, Multiselect = n }; return d.ShowDialog(this) == true ? d.FileNames : []; }; Destination = (f, n) => { var d = new SaveFileDialog { Filter = f, FileName = n }; return d.ShowDialog(this) == true ? d.FileName : null; };
+        var ex = Path.Combine(AppContext.BaseDirectory, "exemple.mp4"); if (Medias.Examiner(ex) is { } s) Projet.Exemple = s with { Nom = "Exemple" }; e.Ouvrir(Projet.Depart()); e.T = 4.78;
+        apercu = new(e, cpu) { Avance = () => { Tete(); Niveaux(); }, Etat = () => { triangle.Data = Geometry.Parse(apercu!.Joue ? Arret : Lecture); Ui.Nom(lire!, apercu.Joue ? "Pause" : "Lecture"); Niveaux(); } };
+
+        /* En-tête */
+        System.Windows.Shapes.Path T(string d) { var p = Ui.Icone(d); p.StrokeThickness = 2.2; return p; } ButtonBase Ic(string nom, Action f, params System.Windows.Shapes.Path[] d) { var b = Ui.Btn(Ui.Icone22(d), f, nom: nom); b.Width = 44; b.Padding = new(0); return b; }
+        annuler = Ic("Annuler", () => Sauter(e.Annuler), T("M9,4 L4,9 L9,14 M4,9 H14 A6,6 0 0 1 14,21")); retablir = Ic("Rétablir", () => Sauter(e.Retablir), T("M15,4 L20,9 L15,14 M20,9 H10 A6,6 0 0 0 10,21"));
+        var regl = Ic("Réglages", () => { }, T("M4,7 h9 M17,7 h3 M4,17 h3 M11,17 h9"), T("M13,7 a2,2 0 1 0 4,0 a2,2 0 1 0 -4,0"), T("M7,17 a2,2 0 1 0 4,0 a2,2 0 1 0 -4,0")).Si(false, "Les réglages (IA et mises à jour) arrivent aux étapes 6 et 7 de la version native."); exporter = Ui.Btn("Exporter", async () => await Exporter(), "Fort");
+        tete.Children.Add(new TextBlock { Text = "Zapcut", FontSize = 19, FontWeight = FontWeights.Black, VerticalAlignment = VerticalAlignment.Center }); var droite = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right }; foreach (var b in new[] { Ui.Btn("Pro", () => { }, appuye: false).Si(false, "Le mode Pro arrive à l'étape 5 de la version native."), annuler, retablir, regl, exporter }) { if (droite.Children.Count > 0) b.Margin = new(6, 0, 0, 0); droite.Children.Add(b); } tete.Children.Add(droite);
+        /* Image, message, barre */
+        dit = new Border { Child = message, Background = Ui.Hex("#ee071c1f"), CornerRadius = new(12), Padding = new(14, 8, 14, 8), Margin = new(12, 0, 12, 10), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Visibility = Visibility.Collapsed, IsHitTestVisible = false }; AutomationProperties.SetLiveSetting(message, AutomationLiveSetting.Polite);
+        scene.Children.Add(apercu); scene.Children.Add(dit); Ui.Nom(apercu, "Aperçu de la vidéo"); lire = Ui.Btn(Ui.Icone22(triangle), Basculer, "Rond", nom: "Lecture"); Ui.Nom(position, "Position dans la vidéo"); DockPanel.SetDock(lire, Dock.Left); DockPanel.SetDock(heure, Dock.Right); barre.Children.Add(lire); barre.Children.Add(heure); barre.Children.Add(position); position.ValueChanged += (_, a) => { if (!bouge) Aller(a.NewValue); };
+        /* Bande */
+        var pile = new StackPanel { Margin = new(12, 6, 12, 8) }; foreach (var k in new[] { "over", "clip", "aud", "fx", "text" }) pile.Children.Add(rangs[k] = new Canvas { Margin = new(0, k == "clip" ? 0 : 4, 0, 0) }); rangs["clip"].Height = 46; tetelecture.RenderTransform = ici; tetelecture.Margin = new(12, 0, 0, 0); pistes.Children.Add(pile); pistes.Children.Add(tetelecture); bande.Content = pistes; bande.SizeChanged += (_, a) => { if (a.WidthChanged) Bande(); }; Souris();
+        ConstruirePanneau(); foreach (UIElement x in new UIElement[] { tete, scene, barre, bande, panneau }) app.Children.Add(x); racine.Children.Add(app); racine.Children.Add(voile); Content = racine; Disposer(1280, 780); SizeChanged += (_, a) => Disposer(a.NewSize.Width, racine.ActualHeight);
+        silence.Tick += (_, _) => { silence.Stop(); dit.Visibility = Visibility.Collapsed; }; garde.Tick += (_, _) => { garde.Stop(); Sauver(); }; PreviewKeyDown += Touche; AllowDrop = true; Drop += async (_, a) => { if (voile.Visibility != Visibility.Visible && a.Data.GetData(DataFormats.FileDrop) is string[] l) await Ajouter(l); };
+        Closing += (_, a) => { stopExport?.Cancel(); if (garde.IsEnabled) { garde.Stop(); Sauver(); } }; Closed += (_, _) => { apercu.Fermer(); OublierVideo(); };
+        Loaded += async (_, _) =>
+        {
+            Tout(); Focus();
+            if (fichier != null) { if (EstProjet(fichier)) await OuvrirProjet(Path.GetFullPath(fichier), false); else await Ajouter([Path.GetFullPath(fichier)]); } else if (mesure == 0) { if (File.Exists(Dernier)) await OuvrirProjet(Dernier, true); if (!File.Exists(Vu)) Bienvenue(); } pret = mesure == 0;
+            if (mesure > 0) { for (int i = 1; i < nb; i++) e.S.Over.Add(new() { Src = e.S.Clips[0].Src, T = 0, Out = e.S.Clips[0].Out, N = i % 2 + 1, Z = .3, X = .2 + .3 * (i - 1), Y = .75 }); for (double t = 2; t < e.Duree; t += 4) e.S.Fx.Add(Programme.Boum(t)); e.T = 0; Tout(); await Task.Delay(1500); apercu.Lire(); await Task.Delay(mesure * 1000); Console.WriteLine(apercu.Bilan()); Close(); }
+        };
+    }
+    /// Panneau à droite dès 860 de large, sinon tout s'empile.
+    void Disposer(double w, double h)
+    {
+        bool large = w >= 860; app.RowDefinitions.Clear(); app.ColumnDefinitions.Clear(); void R(GridLength h, double min = 0) => app.RowDefinitions.Add(new() { Height = h, MinHeight = min }); static void Mettre(UIElement x, int r, int c, int rs, int cs) { Grid.SetRow(x, r); Grid.SetColumn(x, c); Grid.SetRowSpan(x, rs); Grid.SetColumnSpan(x, cs); }
+        if (large) { app.ColumnDefinitions.Add(new()); app.ColumnDefinitions.Add(new() { Width = new(400) }); } R(GridLength.Auto); R(large ? new(1, GridUnitType.Star) : new(Math.Max(130, h * .38))); R(GridLength.Auto); R(GridLength.Auto); if (!large) R(new(1, GridUnitType.Star));
+        Mettre(tete, 0, 0, 1, large ? 2 : 1); Mettre(scene, 1, 0, 1, 1); Mettre(barre, 2, 0, 1, 1); Mettre(bande, 3, 0, 1, 1); Mettre(panneau, large ? 1 : 4, large ? 1 : 0, large ? 3 : 1, 1);
+    }
+
+    /* ---------- outils communs ---------- */
+    internal bool Occupee => occupe || stopExport != null || voile.Visibility == Visibility.Visible; internal bool Bouge => niveaux.Any(n => n.h.ScaleY > 0);
+    internal string Message => dit.Visibility == Visibility.Visible ? message.Text : "";
+    void Dire(string t) { message.Text = t; dit.Visibility = Visibility.Visible; silence.Stop(); silence.Start(); (UIElementAutomationPeer.FromElement(message) ?? UIElementAutomationPeer.CreatePeerForElement(message))?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged); }
+    void Tout() { Bande(); Panneau(); Outils(); apercu.Placer(); }
+    void Outils() { annuler.IsEnabled = e.PeutAnnuler; retablir.IsEnabled = e.PeutRefaire; exporter.IsEnabled = e.Duree > 0; if (pret) { garde.Stop(); garde.Start(); } }
+    void Agir(Action f) { apercu.Pause(); e.Agir(f); Tout(); }
+    void Faire(Action f) { apercu.Pause(); f(); Tout(); }
+    void Sauter(Func<bool> f) { apercu.Pause(); if (f()) { e.T = Math.Clamp(e.T, 0, Math.Max(0, e.Duree - .001)); Tout(); } }
+    void Aller(double t) { apercu.Pause(); e.T = Math.Clamp(t, 0, Math.Max(0, e.Duree - .001)); apercu.Placer(); Tete(); }
+    void Basculer() { if (apercu.Joue) apercu.Pause(); else apercu.Lire(); }
+    void Couper() => Agir(() => { if (!e.CouperIci()) Dire("Place le curseur au milieu d'un élément"); });
+    void Rogner(bool fin) => Faire(() => { if (!e.Rogner(fin)) Dire("Place le curseur dans l'élément"); });
+    /// Garde le montage en cours : il revient tout seul à la prochaine ouverture.
+    void Sauver() { try { Directory.CreateDirectory(Dossier); e.P.Enregistrer(Dernier); } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { } }
+
+    void Touche(object _, KeyEventArgs a)
+    {
+        if (voile.Visibility == Visibility.Visible) { if (a.Key == Key.Escape && stopExport == null && pret) FermerVoile(); return; } if (a.OriginalSource is TextBoxBase) return; bool c = Keyboard.Modifiers.HasFlag(ModifierKeys.Control), maj = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift), curseur = a.OriginalSource is Slider; if (Keyboard.Modifiers.HasFlag(ModifierKeys.Alt)) return;
+        Action? f = c ? a.Key switch { Key.Z when maj => () => Sauter(e.Retablir), Key.Z => () => Sauter(e.Annuler), Key.Y => () => Sauter(e.Retablir), Key.C when e.Choisi != null => () => { e.Copier(); Dire("Copié"); }, Key.V => () => Faire(e.Coller), Key.D => () => Faire(e.Dupliquer), Key.K => Couper, _ => null }
+            : a.Key switch { Key.Space when a.OriginalSource is not ButtonBase => Basculer, Key.Delete or Key.Back when e.Choisi != null => () => Faire(e.Supprimer), Key.Left when !curseur => () => Aller(e.T - (maj ? 1 : 1 / 30.0)), Key.Right when !curseur => () => Aller(e.T + (maj ? 1 : 1 / 30.0)), Key.Home when !curseur => () => Aller(0), Key.End when !curseur => () => Aller(e.Duree), Key.S => Couper, Key.Q => () => Rogner(false), Key.W => () => Rogner(true), _ => null };
+        if (f != null) { a.Handled = true; f(); }
+    }
+
+    /* ---------- bande ---------- */
+    void Tete() { double D = e.Duree; bouge = true; position.Maximum = D > 0 ? D : 1; position.Value = e.T; bouge = false; heure.Text = $"{Edition.Fr(e.T)} / {Edition.Fr(D)} s"; ici.X = e.T * pps; if (apercu.Joue && (ici.X < bande.HorizontalOffset || ici.X > bande.HorizontalOffset + bande.ViewportWidth - 60)) bande.ScrollToHorizontalOffset(ici.X - 60); }
+    readonly Dictionary<(string, double), (ButtonBase b, (double, double, double, string, bool, object?) etat)> elements = [];
+    void Bande()
+    {
+        double D = e.Duree is > 0 and var d ? d : 1, s = 0; pps = Math.Max(24, (Math.Max(100, bande.ActualWidth) - 24) / D); pistes.Width = D * pps + 24; double px(object o) => Math.Max(16, Math.Min(Edition.Long(o), D - e.Debut(o)) * pps);
+        /* Un long montage a des centaines d'éléments : on ne touche qu'à ceux qui changent. */
+        var vues = new HashSet<(string, double)>(); void El(string k, object o, double t, double l, string txt, string fond, string encre, double haut = 0)
+        {
+            var id = (k, Edition.IdDe(o)); if (!vues.Add(id)) return; var im = k == "clip" ? Affiche(((Plan)o).Src) : null; var etat = (Math.Round(t * pps, 2), Math.Round(Math.Max(16, l * pps), 2), haut, txt, e.Sel == id, im as object); if (elements.TryGetValue(id, out var v)) { v.b.Tag = (k, o); if (v.etat.Equals(etat)) return; }
+            var b = v.b; if (b == null) { b = Ui.Btn("", () => { }, "Element"); b.Click += (x, _) => { var (k2, o2) = ((string, object))((ButtonBase)x).Tag; Toucher(o2, k2, null); }; b.Tag = (k, o); b.Foreground = Ui.Hex(encre); b.Height = k == "clip" ? 46 : 26; rangs[k].Children.Add(b); }
+            if (v.etat.Item4 != txt) { Ui.Nom(b, txt); if (k == "clip") { var g = new Grid(); g.Children.Add(new TextBlock { Text = txt, Foreground = Brushes.Black, Margin = new(1, 1, 0, 0) }); g.Children.Add(new TextBlock { Text = txt }); b.Content = g; } else b.Content = new TextBlock { Text = txt }; }
+            if (v.b == null || v.etat.Item6 != im) b.Background = im != null ? new ImageBrush(im) { TileMode = TileMode.Tile, ViewportUnits = BrushMappingMode.Absolute, Viewport = new(0, 0, 82, 46), Stretch = Stretch.Fill } : Ui.Hex(fond);
+            b.Width = etat.Item2; b.BorderBrush = etat.Item5 ? Brushes.White : k == "clip" ? Ui.C("bande") : Brushes.Transparent; Canvas.SetLeft(b, etat.Item1); Canvas.SetTop(b, haut); elements[id] = (b, etat);
+        }
+        int n = 0; foreach (var c in e.S.Clips) { El("clip", c, s, c.Duree, $"{++n}{(c.Speed != 1 ? " ×" + c.Speed.ToString(System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',') : "")}", "#1e4d53", "#effaf6"); s += c.Duree; }
+        void Rang(string k, string fond, string encre, Func<object, string> nom) { var fins = new List<double>(); foreach (var o in e.Liste(k).Cast<object>().OrderBy(e.Debut)) { double t = e.Debut(o), x = t * pps; int i = fins.FindIndex(f => f <= x + 1); if (i < 0) { i = fins.Count; fins.Add(0); } fins[i] = x + px(o); El(k, o, Math.Min(t, D), Math.Min(Edition.Long(o), D - t), nom(o), fond, encre, i * 28); } rangs[k].Height = (k is "over" or "aud" ? fins.Count : Math.Max(1, fins.Count)) * 28; }
+        string Nom(object o) => e.P.Src[((Plan)o).Src].Nom ?? ""; Rang("over", "#ffd9a0", "#33200c", Nom); Rang("aud", "#7fcfb4", "#062a20", Nom); Rang("fx", "#ff6f4e", "#2a0b03", o => Catalogue.Fx[((Fx)o).Type].Nom); Rang("text", "#8fd8e8", "#06262d", o => ((Titre)o).Text.Trim());
+        foreach (var id in elements.Keys.Where(x => !vues.Contains(x)).ToList()) { rangs[id.Item1].Children.Remove(elements[id].b); elements.Remove(id); } Tete();
+    }
+    /// Choisit un élément de la bande et montre un moment où on le voit. t : l'endroit touché, pour un plan.
+    void Toucher(object o, string k, double? t) { corps.ScrollToTop(); e.Choisir(k, o); phraseOuverte = false; Aller(k == "clip" ? t ?? e.Debut(o) : e.Debut(o) + Math.Min(Edition.Long(o) * .4, o is Fx f ? Catalogue.Fx[f.Type].Vignette : .5)); Tout(); }
+    /// L'endroit de la souris, remplacé pendant l'essai automatique.
+    internal Func<MouseEventArgs, UIElement, Point> Ou = (a, x) => a.GetPosition(x); internal UIElement Pistes => pistes; internal double Pps => pps;
+    /// Touche ou fait glisser un élément de la bande.
+    void Souris()
+    {
+        (double x, double t, object o, ButtonBase b, bool on)? tire = null; (string k, object o, ButtonBase b)? Sous(object src) { for (var x = src as DependencyObject; x != null && x != pistes; x = VisualTreeHelper.GetParent(x)) if (x is ButtonBase { Tag: ValueTuple<string, object> t } b) return (t.Item1, t.Item2, b); return null; }
+        double T(MouseEventArgs a) => (Ou(a, pistes).X - 12) / pps; (string k, object o, ButtonBase b)? bas = null;
+        pistes.PreviewMouseLeftButtonDown += (_, a) => { a.Handled = true; Focus(); bas = Sous(a.OriginalSource); pistes.CaptureMouse(); if (bas is { } s && s.k != "clip" && e.Choisi == s.o) tire = (Ou(a, pistes).X, e.Debut(s.o), s.o, s.b, false); };
+        pistes.MouseMove += (_, a) => { if (tire is not { } d) return; double x = Ou(a, pistes).X - d.x; if (!d.on) { if (Math.Abs(x) < 5) return; apercu.Pause(); e.Garder(); tire = d with { on = true }; } Edition.Placer(d.o, Math.Clamp(d.t + x / pps, 0, Math.Max(0, e.Duree - .1))); Canvas.SetLeft(d.b, e.Debut(d.o) * pps); };
+        pistes.MouseLeftButtonUp += (_, a) => { if (!pistes.IsMouseCaptured) return; var d = tire; var s = bas; tire = null; bas = null; pistes.ReleaseMouseCapture(); if (d is { on: true } g) { Aller(Math.Min(e.Debut(g.o) + .1, e.Duree - .01)); Tout(); } else if (s is { } q) Toucher(q.o, q.k, T(a)); else { e.Sel = null; Aller(T(a)); Tout(); } };
+        pistes.LostMouseCapture += (_, _) => { if (tire is { on: true }) { tire = null; Tout(); } tire = null; };
+        /* Sur l'image : place l'élément choisi, sinon lecture. */
+        bool place = false; bool Placer(MouseEventArgs a)
+        {
+            if (e.Choisi is not { } o || e.Sel!.Value.k is "clip" or "aud" || o is Fx f && !Catalogue.Fx[f.Type].Place) return false; if (!place) { e.Garder(); place = true; } var p = apercu.Dans(Ou(a, apercu));
+            if (o is Titre { Mots: not null }) e.S.Sub.Y = Math.Clamp(p.Y, .05, .95); else if (o is Fx g) (g.X, g.Y) = (p.X, p.Y); else e.Bouger((Posable)o, p.X, p.Y); apercu.Placer(); Outils(); return true;
+        }
+        apercu.MouseLeftButtonDown += async (_, a) => { Focus(); if (e.Duree <= 0) { await Ajouter(Demander(Medias.Filtre, true)); return; } if (apercu.Joue) apercu.Pause(); else if (Placer(a)) apercu.CaptureMouse(); else apercu.Lire(); }; apercu.MouseMove += (_, a) => { if (place) Placer(a); }; apercu.MouseLeftButtonUp += (_, _) => apercu.ReleaseMouseCapture(); apercu.LostMouseCapture += (_, _) => place = false;
+    }
+
+    /* ---------- fichiers et projets ---------- */
+    static bool EstProjet(string f) => f.EndsWith(".zapcut", StringComparison.OrdinalIgnoreCase);
+    internal async Task Ajouter(string[] l)
+    {
+        if (l.Length == 0 || occupe) return; if (l is [var z] && EstProjet(z)) { await OuvrirProjet(z, false); return; } occupe = true; apercu.Pause(); Dire("Chargement…");
+        try { var lus = await Task.Run(() => l.Select(f => (f, s: Medias.Examiner(f))).ToList()); var bons = lus.Where(x => x.s != null).Select(x => e.NouvelleSource(x.s!)).ToList(); var mal = lus.Where(x => x.s == null).Select(x => Path.GetFileName(x.f)).ToList(); e.Importer(bons); Tout(); Dire(mal.Count > 0 ? $"Impossible de lire : {string.Join(", ", mal)}. Essaie en MP4 (H.264)." : $"{bons.Count} fichier{(bons.Count > 1 ? "s ajoutés" : " ajouté")}"); } finally { occupe = false; }
+    }
+    internal async Task OuvrirProjet(string f, bool confiance)
+    {
+        if (occupe) return; occupe = true; apercu.Pause(); Dire("Ouverture du projet…");
         try
         {
-            using var v = new LecteurVideo(f); using var b = new SKBitmap(new SKImageInfo(v.L, v.H, SKColorType.Bgra8888, SKAlphaType.Premul));
-            while (true)
-            {
-                double t; bool s; lock (verrou) { while (!stop && voulu < 0) Monitor.Wait(verrou); if (stop) return; t = voulu; s = saut; voulu = -1; saut = false; }
-                if (!v.Vers(t, b, s)) continue; var i = SKImage.FromPixelCopy(b.PeekPixels()); lock (verrou) { prochaine?.Dispose(); prochaine = i; if (stop) return; } Prete?.Invoke();
-            }
+            bool Accord(IReadOnlyList<string> l) => confiance || Dispatcher.Invoke(() => MessageBox.Show(this, $"Ce projet utilise des fichiers du réseau :\n{string.Join("\n", l.Take(4))}\n\nOuvre-les seulement si tu connais cet emplacement.", "Zapcut", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) == MessageBoxResult.OK);
+            if (await Task.Run(() => Projet.Ouvrir(f, Accord)) is not { } p) return; apercu.Vider(); e.Ouvrir(p); Tout(); Dire(p.Perdus.Count > 0 ? $"Fichiers introuvables : {string.Join(", ", p.Perdus)}" : "Projet ouvert");
         }
-        catch (IOException e) { Erreur = e.Message; } finally { lock (verrou) { prochaine?.Dispose(); prochaine = null; } }
+        catch (Exception x) when (x is IOException or UnauthorizedAccessException) { Dire(x.Message); } finally { occupe = false; }
     }
-    /// L'image à montrer. À appeler sur le fil de la fenêtre seulement.
-    public SKImage? Image() { lock (verrou) if (prochaine != null) { montre?.Dispose(); montre = prochaine; prochaine = null; Neuves++; } return montre; }
-    public void Fermer() { lock (verrou) { stop = true; Monitor.Pulse(verrou); } montre?.Dispose(); montre = null; }
-}
+    void EnregistrerProjet() { if (Destination("Projet Zapcut|*.zapcut", "mon-projet.zapcut") is not { } f) return; try { e.P.Enregistrer(f); Dire($"Projet enregistré : {Path.GetFileName(f)}"); } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { Dire("Le projet n'a pas pu être enregistré"); } }
 
-/// La fenêtre d'essai. La vraie interface, la même que la version actuelle, arrive aux étapes 4 et 5.
-sealed class Fenetre : Window
-{
-    readonly FrameworkElement ecran; readonly Slider barre = new() { Minimum = 0, IsMoveToPointEnabled = true, Margin = new(12, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center }; readonly TextBlock heure = new() { Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, MinWidth = 90 };
-    readonly Button lire = B("Lecture"), exporter = B("Exporter"); readonly ComboBox effet = new() { MinWidth = 170, Margin = new(0, 0, 12, 0) }, couleur = new() { MinWidth = 120, Margin = new(0, 0, 12, 0) }, texte = new() { MinWidth = 120, Margin = new(0, 0, 12, 0) };
-    readonly Dictionary<double, LecteurPlan> couches = []; readonly Dictionary<string, SKImage> photos = []; readonly int nb, mesure; Projet p = new(); Mixeur? mix; double T, depart; bool joue, bouge, occupe, remplit; readonly Stopwatch montre = new(); WaveOut? sortie; SKImage? demo; double td = -1; SKSurface? toile; Cx? dessin; GRRecordingContext? carte; (int, int) taille;
-    readonly List<double> ecarts = []; long avant; int neuves;
-    static Button B(string t) => new() { Content = t, Padding = new(14, 6, 14, 6), Margin = new(0, 0, 8, 0) };
-
-    public Fenetre(string? f, int nb, int mesure, bool cpu)
+    /* ---------- fenêtres posées par-dessus ---------- */
+    void Voile(UIElement x, string fond, IInputElement focus) { voile.Background = Ui.Hex(fond); voile.Child = x; voile.Visibility = Visibility.Visible; KeyboardNavigation.SetTabNavigation(voile, KeyboardNavigationMode.Cycle); Dispatcher.BeginInvoke(() => focus.Focus(), DispatcherPriority.Input); }
+    void FermerVoile() { voile.Visibility = Visibility.Collapsed; voile.Child = null; Focus(); }
+    void Bienvenue()
     {
-        this.nb = nb; this.mesure = mesure; Title = "Zapcut Natif (essai)"; Width = 1100; Height = 780; Background = new SolidColorBrush(Color.FromRgb(12, 42, 46));
-        if (cpu) { var e = new SKElement(); e.PaintSurface += (_, a) => Peindre(a.Surface, a.Info.Width, a.Info.Height); ecran = e; } else { var e = new SKGLElement(); e.PaintSurface += (_, a) => Peindre(a.Surface, a.BackendRenderTarget.Width, a.BackendRenderTarget.Height); ecran = e; }
-        Button ouvrir = B("Ouvrir"), garder = B("Enregistrer le projet"); System.Windows.Automation.AutomationProperties.SetName(barre, "Position"); static Label E(string t, Control c) => new() { Content = t, Target = c, Foreground = Brushes.White, Padding = new(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
-        var haut = new WrapPanel { Margin = new(12, 12, 12, 8) }; foreach (UIElement x in new UIElement[] { ouvrir, garder, E("Effet", effet), effet, E("Couleurs", couleur), couleur, E("Texte", texte), texte }) haut.Children.Add(x);
-        var bas = new DockPanel { Margin = new(12) }; DockPanel.SetDock(lire, Dock.Left); DockPanel.SetDock(exporter, Dock.Right); DockPanel.SetDock(heure, Dock.Right); foreach (UIElement x in new UIElement[] { lire, exporter, heure, barre }) bas.Children.Add(x);
-        var tout = new DockPanel(); DockPanel.SetDock(haut, Dock.Top); DockPanel.SetDock(bas, Dock.Bottom); tout.Children.Add(haut); tout.Children.Add(bas); tout.Children.Add(ecran); Content = tout;
-        void Liste(ComboBox c, IEnumerable<(string k, string n)> l, Action<string> f2) { c.DisplayMemberPath = "Value"; c.SelectedValuePath = "Key"; foreach (var (k, n) in l) c.Items.Add(new KeyValuePair<string, string>(k, n)); c.SelectionChanged += (_, _) => { if (!remplit && c.SelectedValue is string k) { f2(k); Placer(0); Lire(); } }; }
-        Liste(effet, Catalogue.Origine.Concat(Catalogue.Libs["zapcut"].Cles).Select(k => (k, Catalogue.Fx[k].Nom)).Prepend(("", "Aucun")), k => { p.S.Fx.Clear(); if (k != "") for (double t = .5, d = Catalogue.Fx[k].Duree; t < p.S.Duree; t += d + .7) p.S.Fx.Add(new() { Type = k, T = t, D = d, Seed = 1 + t * 1000 }); });
-        Liste(couleur, [("aucun", "Normal"), ("cinema", "Cinéma"), ("chaud", "Chaud"), ("froid", "Froid"), ("nb", "Noir et blanc"), ("retro", "Rétro")], k => p.S.Look = k);
-        Liste(texte, [("", "Aucun"), ("impact", "Impact"), ("doux", "Doux"), ("machine", "Machine"), ("secoue", "Secoué")], k => { p.S.Texts.Clear(); if (k != "") for (double t = .3; t < p.S.Duree; t += 2.5) p.S.Texts.Add(new() { Text = "Zapcut natif", Style = k, T = t, D = 2 }); });
-        ouvrir.Click += (_, _) => { var d = new OpenFileDialog { Filter = Medias.Filtre }; if (d.ShowDialog(this) == true) Charger(d.FileName); };
-        garder.Click += (_, _) => { var d = new SaveFileDialog { Filter = "Projet Zapcut|*.zapcut", FileName = "mon-projet.zapcut" }; if (d.ShowDialog(this) == true) try { p.Enregistrer(d.FileName); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Dire(e.Message); } };
-        lire.Click += (_, _) => { if (joue) Pause(); else Lire(); }; exporter.Click += async (_, _) => await Exporter(); barre.ValueChanged += (_, _) => { if (bouge) return; Pause(); Placer(barre.Value); };
-        PreviewKeyDown += (_, e) => { if (e.Key == Key.Space && e.OriginalSource is not ComboBoxItem) { e.Handled = true; if (joue) Pause(); else Lire(); } }; AllowDrop = true; Drop += (_, e) => { if (e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } l) Charger(l[0]); };
-        CompositionTarget.Rendering += (_, _) => Avancer(); Closed += (_, _) => { sortie?.Dispose(); mix?.Dispose(); Vider(); };
-        Loaded += (_, _) => { Charger(f == null ? Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../app/exemple.mp4")) : Path.GetFullPath(f)); if (mesure > 0) Lire(); };
+        TextBlock P(string t) => new() { Text = t, Foreground = Ui.C("dim"), FontSize = 17, TextWrapping = TextWrapping.Wrap, Margin = new(0, 0, 0, 22), LineHeight = 24 }; ButtonBase Choix(string t, string d, string style, string c1, string c2, Action f) { var b = Ui.Btn(Ui.Pile(new TextBlock { Text = t, FontSize = 22, FontWeight = FontWeights.Bold, Foreground = Ui.Hex(c1), Margin = new(0, 0, 0, 4) }, new TextBlock { Text = d, Foreground = Ui.Hex(c2), FontWeight = FontWeights.Normal, TextWrapping = TextWrapping.Wrap }), f, style, nom: t); b.Padding = new(20); b.HorizontalContentAlignment = HorizontalAlignment.Left; return b; }
+        var simple = Choix("Mode Simple", "De gros boutons, pour aller vite.", "Fort", "#2a0b03", "#4a1507", () => { try { Directory.CreateDirectory(Dossier); File.WriteAllText(Vu, ""); } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { } FermerVoile(); Tout(); });
+        var l = new[] { "Ajoute tes vidéos, tes photos ou tes sons.", "Clique sur « Couper les silences » ou « Montage automatique » pour gagner du temps.", "Ajoute tes effets, puis clique sur « Exporter »." }.Select((t, i) => (UIElement)new TextBlock { Text = $"{i + 1}. {t}", FontSize = 17, TextWrapping = TextWrapping.Wrap, Margin = new(0, 0, 0, i == 2 ? 22 : 8), LineHeight = 24 });
+        var pile = Ui.Pile([new TextBlock { Text = "Bienvenue dans Zapcut", FontSize = 46, FontWeight = FontWeights.Black, TextWrapping = TextWrapping.Wrap, Margin = new(0, 0, 0, 22) }, P("Ton premier montage en trois étapes :"), .. l, P("Comment veux-tu commencer ? Les outils sont les mêmes, et tu peux changer quand tu veux avec le bouton « Pro »."), new Flux { Min = 240, Ecart = 14, Etirer = true, Children = { simple, Choix("Mode Pro", "Plusieurs pistes et une timeline classique.", "Bouton", "#effaf6", "#a9c9c5", () => { }).Si(false, "Le mode Pro arrive à l'étape 5 de la version native.") } }]); pile.MaxWidth = 760; pile.Margin = new(24); pile.VerticalAlignment = VerticalAlignment.Center;
+        Voile(new ScrollViewer { Content = pile, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false }, "#0c2a2e", simple);
     }
-    void Dire(string t) => MessageBox.Show(this, t, "Zapcut");
-    void Vider() { foreach (var c in couches.Values) c.Fermer(); couches.Clear(); foreach (var i in photos.Values) i.Dispose(); photos.Clear(); }
-    void Charger(string f)
+    void OublierVideo() { if (video == null) return; try { File.Delete(video); } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { } video = null; }
+    internal async Task Exporter()
     {
-        if (occupe) return; Pause(); Projet? n;
-        try { n = f.EndsWith(".zapcut", StringComparison.OrdinalIgnoreCase) ? Projet.Ouvrir(f, l => MessageBox.Show(this, $"Ce projet utilise des fichiers du réseau :\n{string.Join("\n", l.Take(4))}\n\nOuvre-les seulement si tu connais cet emplacement.", "Zapcut", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) == MessageBoxResult.OK) : Programme.Simple(f); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { if (mesure > 0) throw; Dire(e.Message); return; }
-        if (n == null) return; if (n.Perdus.Count > 0) Dire($"Fichiers introuvables : {string.Join(", ", n.Perdus)}"); Vider(); p = n; double d = p.S.Duree;
-        if (!f.EndsWith(".zapcut", StringComparison.OrdinalIgnoreCase)) { for (double t = Math.Min(2, d / 4); t < d; t += 4) p.S.Fx.Add(Programme.Boum(t)); for (int i = 1; i < nb; i++) p.S.Over.Add(new() { Src = "s1", T = 0, Out = d, N = i % 2 + 1, Z = .3, X = .2 + .3 * (i - 1), Y = .75 }); }
-        remplit = true; effet.SelectedIndex = couleur.SelectedIndex = texte.SelectedIndex = -1; remplit = false; barre.Maximum = d; Placer(0);
+        if (occupe || e.Duree <= 0 || stopExport != null) return; apercu.Pause(); e.Sel = null; Tout(); OublierVideo(); var fini = stopExport = new(); var f = Path.Combine(Path.GetTempPath(), $"zapcut-{Guid.NewGuid():N}.mp4");
+        var titre = new TextBlock { Text = "Création de la vidéo", FontSize = 22, FontWeight = FontWeights.Bold, Margin = new(0, 0, 0, 8) }; var texte = new TextBlock { Text = "Tu peux faire autre chose pendant ce temps, mais laisse Zapcut ouvert.", Foreground = Ui.C("dim"), TextWrapping = TextWrapping.Wrap, Margin = new(0, 0, 0, 14), LineHeight = 22 }; var jauge = new ProgressBar { Maximum = 1, Margin = new(0, 0, 0, 14) }; Ui.Nom(jauge, "Avancement");
+        ButtonBase non = null!, ok = null!; ok = Ui.Btn("Enregistrer la vidéo", async () =>
+        {
+            if (video == null || Destination("Vidéo MP4|*.mp4", "zapcut.mp4") is not { } g) return; ok.IsEnabled = false; try { await Task.Run(() => File.Copy(f, g, true)); texte.Text = "Vidéo enregistrée."; } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { texte.Text = "L'enregistrement a échoué. Ferme la vidéo si elle est ouverte ailleurs, ou choisis un autre dossier."; } ok.IsEnabled = true;
+        }, "Fort"); ok.Visibility = Visibility.Collapsed; non = Ui.Btn("Annuler", () => { if (stopExport != null) stopExport.Cancel(); else { OublierVideo(); FermerVoile(); } }); non.Background = Ui.C("hi");
+        var bts = Ui.Bts(ok, non); bts.Margin = new(0); Voile(new Border { Background = Ui.C("up"), CornerRadius = new(20), Padding = new(22), Width = Math.Min(420, ActualWidth - 60), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Child = Ui.Pile(titre, texte, jauge, bts) }, "#e6051719", non);
+        try { await Task.Run(() => Export.Projet(f, e.P, Export.Encodeur(), q => { fini.Token.ThrowIfCancellationRequested(); Dispatcher.BeginInvoke(() => jauge.Value = q); })); video = f; titre.Text = "Ta vidéo est prête"; texte.Text = $"{Edition.Fr(new FileInfo(f).Length / 1048576.0)} Mo, format MP4."; jauge.Visibility = Visibility.Collapsed; ok.Visibility = Visibility.Visible; ((TextBlock)non.Content).Text = "Fermer"; Ui.Nom(non, "Fermer"); ok.Focus(); }
+        catch (OperationCanceledException) { FermerVoile(); } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { titre.Text = "La vidéo n'a pas pu être créée"; texte.Text = x.Message.Trim(); jauge.Visibility = Visibility.Collapsed; ((TextBlock)non.Content).Text = "Fermer"; Ui.Nom(non, "Fermer"); }
+        finally { stopExport = null; if (video == null) try { File.Delete(f); } catch (IOException) { } }
     }
-    void Placer(double t) { T = t; Suivre(true); Montrer(); }
-    /// Fait avancer les vidéos visibles, prépare celle qui suit et ferme les autres.
-    void Suivre(bool saut)
-    {
-        var utiles = new HashSet<double>(); void V(Plan o, double q, bool s) { if (p.Src[o.Src] is not { Genre: "video", Chemin: { } f } || !utiles.Add(o.Id)) return; if (!couches.TryGetValue(o.Id, out var c)) couches[o.Id] = c = new(f) { Prete = () => Dispatcher.BeginInvoke(ecran.InvalidateVisual) }; else if (q < 0) return; c.Aller(o.In + Math.Max(0, q) * o.Speed, s); }
-        if (p.S.A(T) is { } a) { V(a.c, T - a.s, saut); if (p.S.A(T + 1) is { } b) V(b.c, T - b.s, false); } foreach (var o in p.S.Over) if (T >= o.T - 1 && T < o.T + o.Duree) V(o, T - o.T!.Value, saut);
-        foreach (var k in couches.Keys.Except(utiles).ToList()) { couches[k].Fermer(); couches.Remove(k); }
-    }
-    void Montrer() { bouge = true; barre.Value = T; bouge = false; heure.Text = $"{T:F1} / {barre.Maximum:F1} s"; ecran.InvalidateVisual(); }
-    void Lire()
-    {
-        if (p.S.Duree <= 0 || occupe) return; Pause(); if (T >= barre.Maximum - .05) Placer(0); depart = T; joue = true; lire.Content = "Pause"; avant = 0;
-        mix = new(p, T); try { sortie = new WaveOut { BufferMilliseconds = 40 }; sortie.Init(new Piste(mix, (long)Math.Round((p.S.Duree - T) * LecteurSon.Hz) * 2)); sortie.Play(); } catch (NAudio.MmException) { sortie?.Dispose(); sortie = null; /* pas de haut-parleur : l'image suit la montre */ }
-        montre.Restart();
-    }
-    void Pause() { if (!joue) return; joue = false; lire.Content = "Lecture"; sortie?.Dispose(); sortie = null; mix?.Dispose(); mix = null; }
-    void Avancer()
-    {
-        if (!joue) return;
-        /* Le son donne l'heure quand il y en a un : l'image le suit et ne se décale pas. */
-        T = depart + (sortie != null ? sortie.GetPosition() / (double)(LecteurSon.Hz * 8) : montre.Elapsed.TotalSeconds); if (mesure > 0 && montre.Elapsed.TotalSeconds > mesure) { Bilan(); return; }
-        if (T >= barre.Maximum) { T = barre.Maximum; Pause(); } Suivre(false); Montrer();
-    }
-    (SKImage, bool)? Image(Plan o, double t)
-    {
-        var s = p.Src[o.Src]; if (s.Genre == "demo") { t = Math.Clamp(t, 0, 7.99); if (td != t || demo == null) { demo?.Dispose(); demo = Peinture.Demo(t); td = t; } return (demo, false); }
-        if (s.Genre == "image") { if (!photos.TryGetValue(o.Src, out var i)) photos[o.Src] = i = Medias.Photo(s.Chemin!); return (i, true); }
-        if (!couches.TryGetValue(o.Id, out var c)) return null; int n = c.Neuves; var im = c.Image(); if (c.Neuves > n && o.T == null) neuves++; return im == null ? null : (im, false);
-    }
-    void Peindre(SKSurface e, int w, int h)
-    {
-        var c = e.Canvas; c.Clear(new SKColor(12, 42, 46)); if (p.S.Duree <= 0) return; if (joue) { long n = Stopwatch.GetTimestamp(); if (avant != 0) ecarts.Add(Stopwatch.GetElapsedTime(avant, n).TotalMilliseconds); avant = n; }
-        var (L, H) = p.S.Taille; if (toile == null || taille != (L, H) || carte != e.Context) { dessin?.Dispose(); toile?.Dispose(); var i = new SKImageInfo(L, H, SKColorType.Bgra8888, SKAlphaType.Premul); toile = e.Context is GRContext g ? SKSurface.Create(g, true, i) : SKSurface.Create(i); dessin = new(toile); taille = (L, H); carte = e.Context; }
-        Peinture.Composer(dessin!, L, H, p.S, Math.Min(T, p.S.Duree - .001), Image); using var im = toile.Snapshot(); float k = Math.Min(w / (float)L, h / (float)H); c.DrawImage(im, SKRect.Create((w - L * k) / 2, (h - H * k) / 2, L * k, H * k), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None));
-    }
-    void Bilan() { ecarts.Sort(); double P(double q) => ecarts[(int)((ecarts.Count - 1) * q)]; var e = couches.Values.FirstOrDefault(c => c.Erreur != null)?.Erreur; Console.WriteLine($"{(ecran is SKElement ? "processeur" : "carte graphique")}, {nb} vidéo(s) : {ecarts.Count / (double)mesure:F0} rafraîchissements/s, {neuves / (double)mesure:F1} images de vidéo/s, attente habituelle {P(.5):F0} ms, 95 % sous {P(.95):F0} ms, pire {ecarts[^1]:F0} ms{(e != null ? " ERREUR " + e : "")}"); joue = false; Close(); }
-    async Task Exporter()
-    {
-        if (p.S.Duree <= 0 || occupe) return; Pause(); var d = new SaveFileDialog { Filter = "Vidéo MP4|*.mp4", FileName = "zapcut.mp4" }; if (d.ShowDialog(this) != true) return; occupe = true; IsEnabled = false;
-        try { await Task.Run(() => Export.Projet(d.FileName, p, Export.Encodeur(), q => Dispatcher.BeginInvoke(() => exporter.Content = $"{q:P0}"))); Dire("Ta vidéo est prête."); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Dire(e.Message); }
-        finally { occupe = false; IsEnabled = true; exporter.Content = "Exporter"; }
-    }
-    sealed class Piste(Mixeur m, long reste) : ISampleProvider
-    { public WaveFormat WaveFormat { get; } = WaveFormat.CreateIeeeFloatWaveFormat(LecteurSon.Hz, 2); public int Read(Span<float> b) { int k = (int)Math.Min(reste, b.Length); m.Lire(b[..k]); reste -= k; return k; } }
 }

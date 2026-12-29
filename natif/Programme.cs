@@ -14,20 +14,24 @@ public static class Programme
     {
         Console.OutputEncoding = System.Text.Encoding.UTF8; Ff.Init();
         if (a is ["--essai-son", var rs]) { Sons(rs); return ko > 0 ? 1 : 0; }
+        if (a is ["--essai-actions", var ra]) { Catalogue.Base(); Actions(ra); return ko > 0 ? 1 : 0; }
+        /* Les mêmes essais, par morceaux à lancer en même temps. */
+        if (a is ["--essai-projets", var rp, var vp]) { Donnees(rp, vp); return ko > 0 ? 1 : 0; } if (a is ["--essai-images", var ri, var ou]) { Images(ri, ou == "carte"); return ko > 0 ? 1 : 0; } if (a is ["--essai-export", var ve, var vx]) { Catalogue.Base(); Exporter(ve, vx); return ko > 0 ? 1 : 0; }
         if (a is ["--long", var vl]) { Long(vl); return 0; }
-        if (a is ["--essai", var refs, var video, var voix]) { Donnees(refs, video); Sons(refs); foreach (var carte in new[] { false, true }) Images(refs, carte); Catalogue.Base(); Exporter(video, voix); Console.WriteLine(ko > 0 ? $"{ko} problème(s)" : $"Tout est bon ({ok} vérifications)"); return ko > 0 ? 1 : 0; }
+        if (a is ["--essai", var refs, var video, var voix]) { Donnees(refs, video); Catalogue.Base(); Actions(refs); Sons(refs); foreach (var carte in new[] { false, true }) Images(refs, carte); Catalogue.Base(); Exporter(video, voix); Console.WriteLine(ko > 0 ? $"{ko} problème(s)" : $"Tout est bon ({ok} vérifications)"); return ko > 0 ? 1 : 0; }
         Catalogue.Base(); if (a is ["--vitesse", var v2]) { Vitesse(v2); return 0; }
-        bool cpu = a.Contains("--processeur"); int couches = 1, mesure = 0;
-        foreach (var x in a) { if (x.StartsWith("--couches=")) couches = int.Parse(x[10..]); if (x.StartsWith("--mesure=")) mesure = int.Parse(x[9..]); }
-        return new Application().Run(new Fenetre(a.FirstOrDefault(x => !x.StartsWith("--")), couches, mesure, cpu));
+        bool cpu = a.Contains("--processeur"); int couches = 1, mesure = 0; string? essai = null;
+        foreach (var x in a) { if (x.StartsWith("--couches=")) couches = int.Parse(x[10..]); if (x.StartsWith("--mesure=")) mesure = int.Parse(x[9..]); if (x.StartsWith("--essai-fenetre=")) essai = x[16..]; }
+        var app = new Application(); app.Resources = Ui.Style; if (essai != null) Fenetre.Dossier = Path.Combine(Path.GetTempPath(), $"zapcut-fenetre-{Guid.NewGuid():N}"); var fen = new Fenetre(a.FirstOrDefault(x => !x.StartsWith("--")), couches, mesure, cpu); if (essai != null) fen.Loaded += async (_, _) => { try { await EssaiFenetre.Lancer(fen, essai, a.FirstOrDefault(x => x.StartsWith("--partie="))?[9..] ?? "", Ok); } catch (Exception e) { Ok("essai de la fenêtre", false, e.ToString()); } fen.Close(); };
+        int code = app.Run(fen); if (essai == null) return code; if (Directory.Exists(Fenetre.Dossier)) Directory.Delete(Fenetre.Dossier, true); Console.WriteLine(ko > 0 ? $"{ko} problème(s)" : $"Tout est bon ({ok} vérifications)"); return ko > 0 ? 1 : 0;
     }
     static SKImageInfo Info(int w, int h) => new(w, h, SKColorType.Bgra8888, SKAlphaType.Premul);
     public static Fx Boum(double t) => new() { Type = "explosion", T = t, D = 1.9, Seed = 12345 };
     /// Un projet d'un seul plan, comme à l'import.
     public static Projet Simple(string f)
     {
-        var s = Medias.Examiner(f) ?? throw new IOException("Impossible de lire ce fichier. Essaie en MP4 (H.264)."); if (s.Genre == "audio") throw new IOException("Ouvre d'abord une vidéo ou une photo."); int l, h; if (s.Genre == "image") { using var i = Medias.Photo(f); (l, h) = (i.Width, i.Height); } else { using var v = new LecteurVideo(f); (l, h) = (v.L, v.H); }
-        var p = new Projet(); p.Src["s1"] = s; p.S.Clips.Add(new() { Src = "s1", Out = s.Genre == "image" ? 3 : s.Duree, Fit = "" }); double r = l / (double)h; p.S.Ratio = r > 1.2 ? "16:9" : r < .85 ? "9:16" : "1:1"; return p;
+        var s = Medias.Examiner(f) ?? throw new IOException("Impossible de lire ce fichier. Essaie en MP4 (H.264)."); if (s.Genre == "audio") throw new IOException("Ouvre d'abord une vidéo ou une photo.");
+        var p = new Projet(); p.Src["s1"] = s; p.S.Clips.Add(new() { Src = "s1", Out = s.Genre == "image" ? 3 : s.Duree, Fit = "" }); double r = s.Forme; p.S.Ratio = r > 1.2 ? "16:9" : r < .85 ? "9:16" : "1:1"; return p;
     }
 
     /// Première différence entre ce que garde la version actuelle (a) et le natif (b). null si tout est pareil.
@@ -61,6 +65,37 @@ public static class Programme
             Ok("moitié d'emoji sans plantage", Refus("""{"S":{"texts":[{"text":"\ud83d"},{"text":"ok"}]},"src":{}}""") == null); Ok("fichiers interdits refusés", Medias.Examiner(@"C:\Windows\win.ini") == null && Medias.Examiner("app/exemple.mp4") == null && Medias.Examiner(@"C:\absent.mp4") == null);
         }
         finally { File.Delete(t); }
+    }
+
+    /// Les mêmes suites d'actions que la version actuelle doivent donner le même montage.
+    static void Actions(string refs)
+    {
+        using var d = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(refs, "actions.json"))); var r = d.RootElement; var faux = new List<string>(); int i = 0;
+        static List<(double, double)> Paires(JsonElement l, string a, string b) => [.. l.Liste().Select(x => x.ValueKind == JsonValueKind.Array ? (x[0].GetDouble(), x[1].GetDouble()) : (x.Champ(a).GetDouble(), x.Champ(b).GetDouble()))];
+        var voix = r.Champ("voix").EnumerateObject().ToDictionary(x => x.Name, x => (List<(double, double)>?)Paires(x.Value, "", "")); var vus = r.Champ("pts").EnumerateObject().ToDictionary(x => x.Name, x => Paires(x.Value, "t", "v"));
+        Source? Src(string _, string k, bool s) => k switch { "s1" => new("video", 20, "s1"), "s2" => new("image", 15, "s2"), "s3" => new("audio", 10, "s3"), _ => null }; const string src = ",\"src\":{\"s1\":{},\"s2\":{},\"s3\":{}}}"; Projet Lire(string S) { using var j = JsonDocument.Parse("{\"S\":" + S + src); return Projet.Lire(j.RootElement, Src); }
+        string Net(string S) { var p = Lire(S); foreach (var f in p.S.Fx) f.Seed = 1; return JsonSerializer.Serialize(p.S, Json.Options); }
+        var va = Paires(r.Champ("vraies").Champ("voix"), "", ""); var vb = Ecoute.Voix("../tests/voix.mp4")!; Ok("passages parlés au même endroit que la version actuelle", va.Count == vb.Count && va.Zip(vb).All(x => Math.Abs(x.First.Item1 - x.Second.a) < .05 && Math.Abs(x.First.Item2 - x.Second.b) < .05), $"{vb.Count} pour {va.Count} : {string.Join(" ", vb.Select(x => $"{x.a:F2}-{x.b:F2}"))} / {string.Join(" ", va.Select(x => $"{x.Item1:F2}-{x.Item2:F2}"))}");
+        var ma = Paires(r.Champ("vraies").Champ("pts"), "t", "v"); var mb = Ecoute.Mouvement(new("demo", 8)); Ok("mouvement mesuré comme la version actuelle", ma.Count == mb.Count && ma.Zip(mb).All(x => Math.Abs(x.First.Item2 - x.Second.v) < 1.5), $"pire écart {ma.Zip(mb).Max(x => Math.Abs(x.First.Item2 - x.Second.v)):F2}");
+        foreach (var c in r.Champ("cas").Liste())
+        {
+            var e = new Edition { P = Lire(c.Champ("S").GetRawText()) }; string note = "", msg = ""; var fin = c.Champ("fin");
+            foreach (var x in c.Champ("pas").Liste())
+            {
+                string f = x[0].GetString()!, a = x.GetArrayLength() > 1 ? x[1].ToString() : "";
+                switch (f)
+                {
+                    case "T": e.T = Json.Borne(x[1].GetDouble(), 0, Math.Max(0, e.Duree - .001)); break; case "sel": var l = e.Liste(a); e.Sel = null; if (l.Count > 0) e.Choisir(a, l[x[2].GetInt32() % l.Count]!); break;
+                    case "splitAny": e.Agir(() => e.CouperIci()); break; case "del": e.Supprimer(); break; case "copy": if (e.Copier()) msg = "Copié"; break; case "paste": e.Coller(); break; case "dup": e.Dupliquer(); break; case "trim": if (!e.Rogner(x[1].GetBoolean())) msg = "Place le curseur dans l'élément"; break;
+                    case "transitions": e.Agir(() => e.Transitions(a)); break; case "apply": e.Agir(() => e.Appliquer(x[1].EnumerateArray())); break; case "place2": e.Agir(() => e.Poser(a, x[2].GetString()!, x[3].GetDouble())); break;
+                    case "setTr": if (e.Choisi is Posable o && e.Sel!.Value.k != "aud") { double? V(string k) => x[1].Champ(k) is { ValueKind: JsonValueKind.Number } v ? v.GetDouble() : null; e.Agir(() => e.Bouger(o, V("x"), V("y"), V("z"), V("r"), V("o"))); } break;
+                    case "silences": msg = e.S.Clips.Any(q => e.P.Src[q.Src].Genre == "video") ? e.Silences(voix.Where(v => e.Utilises.Contains(v.Key) && v.Key != "demo").ToDictionary()) : "Ajoute d'abord une vidéo où on parle"; break; case "undo": e.Annuler(); break; case "redo": e.Retablir(); break; case "phrase": note = e.Finir(e.SansIA(a.Trim(), vus)); break;
+                }
+            }
+            using var ja = JsonDocument.Parse(Net(fin.Champ("S").GetRawText())); using var jb = JsonDocument.Parse(Net(JsonSerializer.Serialize(e.S, Json.Options))); var ec = Diff(ja.RootElement, jb.RootElement, true) ?? (Math.Abs(e.T - fin.Champ("T").GetDouble()) > 1e-6 ? $"T : {fin.Champ("T")} / {e.T}" : e.Sel?.k != fin.Champ("sel").Texte() ? "choix différent" : note != fin.Champ("note").Texte() ? $"« {fin.Champ("note")} » / « {note} »" : msg != fin.Champ("msg").Texte() ? $"« {fin.Champ("msg")} » / « {msg} »" : null);
+            if (ec != null) faux.Add($"[{i}] {(c.Champ("pas").Liste().FirstOrDefault(x => x[0].GetString() == "phrase") is { ValueKind: JsonValueKind.Array } h ? h[1] + " " : "")}{ec}"); i++;
+        }
+        Ok("actions, phrases, annulation : même montage que la version actuelle", faux.Count == 0, $"{i - faux.Count} sur {i} {string.Join("\n      ", faux.Take(12))}");
     }
 
     static float[] Mixer(Projet p, double depart = 0) { using var m = new Mixeur(p, depart); var b = new float[(int)Math.Round((p.S.Duree - depart) * LecteurSon.Hz) * 2]; m.Lire(b); if (m.Erreur != null) throw new IOException(m.Erreur); return b; }

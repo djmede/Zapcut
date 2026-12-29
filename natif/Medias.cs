@@ -7,7 +7,7 @@ namespace Zapcut;
 public sealed class Medias(Projet p) : IDisposable
 {
     static readonly HashSet<string> Videos = [".mp4", ".m4v", ".mov", ".webm", ".mkv", ".avi", ".ogv"], Photos = [".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".avif"], Sons = [".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac", ".opus"];
-    public static string Filtre => $"Vidéos, photos et projets|{string.Join(";", Videos.Concat(Photos).Append(".zapcut").Select(x => "*" + x))}";
+    static string F(string nom, params IEnumerable<string> l) => $"{nom}|{string.Join(";", l.Select(x => "*" + x))}"; public static string Filtre => F("Vidéos, photos et sons", [.. Videos, .. Photos, .. Sons]); public static string FiltreSon => F("Sons", Sons);
 
     /// Regarde un fichier avant de l'accepter : adresse complète, type connu, contenu lisible. null sinon.
     public static Source? Examiner(string f, string cle = "", bool son = false)
@@ -15,8 +15,8 @@ public sealed class Medias(Projet p) : IDisposable
         var x = Path.GetExtension(f).ToLowerInvariant(); if (!Path.IsPathFullyQualified(f) || !(Videos.Contains(x) || Photos.Contains(x) || Sons.Contains(x)) || !File.Exists(f)) return null;
         try
         {
-            if (Photos.Contains(x) && !son) { using var i = Photo(f); return new("image", 15, Path.GetFileName(f), f); } bool s = son || Sons.Contains(x);
-            using var l = new Lecteur(f, s ? AVMediaType.AVMEDIA_TYPE_AUDIO : AVMediaType.AVMEDIA_TYPE_VIDEO); return l.Duree > 0 ? new(s ? "audio" : "video", l.Duree, Path.GetFileName(f), f, s && !Sons.Contains(x)) : null;
+            if (Photos.Contains(x) && !son) { using var i = Photo(f); return new("image", 15, Path.GetFileName(f), f, Forme: i.Width / (double)i.Height); } bool s = son || Sons.Contains(x);
+            using var l = s ? new Lecteur(f, AVMediaType.AVMEDIA_TYPE_AUDIO) : new LecteurVideo(f); return l.Duree > 0 ? new(s ? "audio" : "video", l.Duree, Path.GetFileName(f), f, s && !Sons.Contains(x), l is LecteurVideo v ? v.L / (double)v.H : 0) : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }

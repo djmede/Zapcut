@@ -50,11 +50,15 @@ public sealed class Montage
     [JsonIgnore] public (int L, int H) Taille { get { var (l, h) = Ratio switch { "9:16" => (720, 1280), "1:1" => (900, 900), _ => (1280, 720) }; return Hd ? (l * 3 / 2, h * 3 / 2) : (l, h); } }
     public (Plan c, double s)? A(double t) { double s = 0; for (int i = 0; i < Clips.Count; i++) { double l = Clips[i].Duree; if (t < s + l || i == Clips.Count - 1 && t < s + l + .002) return (Clips[i], s); s += l; } return null; }
 }
-public sealed record Source(string Genre, double Duree, string? Nom = null, string? Chemin = null, bool SonSeul = false);
+public sealed record Source(string Genre, double Duree, string? Nom = null, string? Chemin = null, bool SonSeul = false, double Forme = 0);
 
 public sealed partial class Projet
 {
-    public Montage S = new(); public Dictionary<string, Source> Src = new() { ["demo"] = new("demo", 8, "Exemple") }; public string? Perso; public List<string> Perdus = [];
+    public Montage S = new(); public Dictionary<string, Source> Src = new() { ["demo"] = Exemple }; public string? Perso; public List<string> Perdus = [];
+    /// La source « demo » : la vidéo d'exemple une fois lancé, sinon la petite scène dessinée.
+    public static Source Exemple = new("demo", 8, "Exemple");
+    /// Le montage du premier lancement.
+    public static Projet Depart() => new() { S = new() { Music = "energie", Clips = [new() { Src = "demo", Out = 2.6 }, new() { Src = "demo", In = 2.6, Out = 3.3, Speed = .4 }, new() { Src = "demo", In = 3.3, Out = 8 }], Fx = [new() { Id = new Titre().Id, Seed = 11, Type = "zoom", T = 2.4, D = 1.7, Power = .7, X = .45, Y = .4 }, new() { Id = new Titre().Id, Seed = 12, Type = "explosion", T = 4.5, D = 1.9, X = .24, Y = .76 }, new() { Id = new Titre().Id, Seed = 13, Type = "eclair", T = 7.1, D = .7, X = .72, Y = .74 }], Texts = [new() { Text = "PLEIN GAZ", T = 2.8, D = 1.6, Y = .2, Color = "#ffd27a" }] } };
     [GeneratedRegex("^s[0-9]+\\z")] private static partial Regex CleSrc();
     static readonly string[] Pistes = ["Th", "FXh", "V1h", "V2h", "V3h", "V1m", "V2m", "V3m", "A1m", "A2m", "Mm", "FXm"], Voies = ["V1", "V2", "V3", "A1", "A2", "FX", "G"];
 

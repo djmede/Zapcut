@@ -12,6 +12,8 @@ public sealed class Mixeur : IDisposable
     readonly float[][] bus = [.. Voies.Select(_ => new float[Bloc * 2])]; readonly float[] tmp = new float[Bloc * 2], bloc = new float[Bloc * 2]; float[] vol = new float[8]; volatile float[] voulus = new float[8]; volatile bool duck; readonly float[] pic = new float[5]; readonly Limiteur lim = new(); long pos; int suivante, reste; double baisse = 1;
     /// Le premier fichier dont le son n'a pas pu être lu, sinon null.
     public volatile string? Erreur;
+    /// Le plus fort de chaque voie depuis la dernière lecture, pour les niveaux de la table de mixage.
+    public readonly float[] Niveaux = new float[8];
 
     public Mixeur(Projet p, double depart = 0)
     {
@@ -63,10 +65,10 @@ public sealed class Mixeur : IDisposable
         for (int k = 0; k < 7; k++)
         {
             var d = bus[k]; float g = vol[k], dg = (but[k] - g) / Bloc, m = 0; for (int j = 0; j < Bloc; j++, g += dg) { d[2 * j] *= g; d[2 * j + 1] *= g; m = Math.Max(m, Math.Abs(d[2 * j] + d[2 * j + 1]) / 2); }
-            if (k < 5) { parle |= Math.Max(m, pic[k]) > .045; pic[k] = m; } if (k == 6) { double c = duck && parle ? .25 : 1, e = 1 - Math.Exp(-1 / ((c < 1 ? .06 : .45) * Hz)); for (int j = 0; j < Bloc; j++) { baisse += (c - baisse) * e; d[2 * j] *= (float)baisse; d[2 * j + 1] *= (float)baisse; } }
+            if (m > Niveaux[k]) Niveaux[k] = m; if (k < 5) { parle |= Math.Max(m, pic[k]) > .045; pic[k] = m; } if (k == 6) { double c = duck && parle ? .25 : 1, e = 1 - Math.Exp(-1 / ((c < 1 ? .06 : .45) * Hz)); for (int j = 0; j < Bloc; j++) { baisse += (c - baisse) * e; d[2 * j] *= (float)baisse; d[2 * j + 1] *= (float)baisse; } }
             for (int j = 0; j < d.Length; j++) bloc[j] += d[j];
         }
-        { float g = vol[7], dg = (but[7] - g) / Bloc; for (int j = 0; j < Bloc; j++, g += dg) { bloc[2 * j] *= g; bloc[2 * j + 1] *= g; } } vol = but; lim.Passer(bloc); pos += Bloc;
+        { float g = vol[7], dg = (but[7] - g) / Bloc; for (int j = 0; j < Bloc; j++, g += dg) { bloc[2 * j] *= g; bloc[2 * j + 1] *= g; Niveaux[7] = Math.Max(Niveaux[7], Math.Abs(bloc[2 * j] + bloc[2 * j + 1]) / 2); } } vol = but; lim.Passer(bloc); pos += Bloc;
     }
     readonly List<Voix> actives = [];
     public void Dispose() { foreach (var v in actives) try { v.Prete?.Wait(); } catch (AggregateException) { } foreach (var l in ouverts) l.Dispose(); ouverts.Clear(); }
