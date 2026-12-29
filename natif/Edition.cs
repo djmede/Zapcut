@@ -90,6 +90,38 @@ public sealed partial class Edition
     }
     public void Echanger(Plan o, int d) { int i = S.Clips.IndexOf(o); if (i < 0 || i + d < 0 || i + d >= S.Clips.Count) return; Agir(() => { S.Clips.RemoveAt(i); S.Clips.Insert(i + d, o); }); }
 
+    /* Tirer un élément sur la timeline du mode Pro. */
+    public bool Aimant = true;
+    /// M : « m » déplace, « l » et « r » rognent le début et la fin. Avant : l'élément tel qu'il était au départ.
+    public sealed record Geste(char M, string K, object O, object Avant, double S0) { public bool Commence; }
+    public Geste Saisir(char m) { var o = Choisi!; return new(m, Sel!.Value.k, o, Copie(o), Debut(o)); }
+    /// L'instant voisin où s'aligner, à moins de 8 pixels : le curseur, une coupe, le bord d'un autre élément.
+    public double Accrocher(double v, object? sauf, double zoom)
+    {
+        if (!Aimant) return v; double m = 8 / zoom, b = v, s = 0; void Voir(double x) { if (Math.Abs(x - v) < m) { m = Math.Abs(x - v); b = x; } } Voir(0); Voir(T); foreach (var c in S.Clips) Voir(s += c.Duree);
+        foreach (var k in new[] { "over", "aud", "fx", "text" }) foreach (var o in Liste(k)) if (o != sauf) { Voir(Debut(o)); Voir(Debut(o) + Long(o)); } return b;
+    }
+    /// dx : le chemin fait depuis le départ, en secondes. piste : celle qui est sous la souris.
+    public void Tirer(Geste g, double dx, string? piste, double zoom)
+    {
+        if (!g.Commence) { Garder(); g.Commence = true; } var (o, a) = (g.O, g.Avant); bool clip = g.K == "clip"; double L = Long(a), v = a is Plan p0 ? p0.Speed : 1; var src = o is Plan q0 ? P.Src[q0.Src] : null; void D(double d) { if (o is Fx f) f.D = d; else if (o is Titre t) t.D = d; }
+        if (g.M == 'm')
+        {
+            if (clip) return; double t = g.S0 + dx, x = Accrocher(t, o, zoom); t = x != t ? x : Accrocher(t + L, o, zoom) - L; Placer(o, Math.Max(0, o is Plan ? t : Math.Min(t, Math.Max(0, Duree - .1))));
+            if (g.K == "over" && piste is "V2" or "V3") ((Plan)o).N = piste == "V3" ? 2 : 1; if (g.K == "aud" && piste is "A1" or "A2") ((Plan)o).N = piste == "A2" ? 2 : 1;
+        }
+        else if (g.M == 'r') { double n = Math.Max(.1, (clip ? g.S0 + L + dx : Accrocher(g.S0 + L + dx, o, zoom)) - g.S0); if (o is Plan c) { double de = ((Plan)a).In; c.Out = Json.Borne(de + n * v, de + .1 * v, src!.Genre == "image" ? 600 : src.Duree); } else D(n); }
+        else
+        {
+            double q = Math.Min(clip ? dx : Accrocher(g.S0 + dx, o, zoom) - g.S0, L - .1); if (!clip) q = Math.Max(q, -g.S0); if (o is Plan c) { var c0 = (Plan)a; if (src!.Genre == "image") c.Out = c0.Out - q * v; else { q = Math.Max(q, -c0.In / v); c.In = c0.In + q * v; } } else D(L - q); if (!clip) Placer(o, g.S0 + q);
+        }
+    }
+    /// Fin du geste. t : l'endroit où un plan est lâché, il se range à la coupe la plus proche.
+    public void Deposer(Geste g, double t)
+    {
+        if (g is { K: "clip", M: 'm' } && S.Clips.Remove((Plan)g.O)) { int i = 0; double s = 0; foreach (var c in S.Clips) { if (t < s + c.Duree / 2) break; s += c.Duree; i++; } S.Clips.Insert(i, (Plan)g.O); } Caler();
+    }
+
     public void Transitions(string? k)
     {
         S.Fx.RemoveAll(f => f.Tr != 0); if (string.IsNullOrEmpty(k)) return; double d = k switch { "fondu" => .7, "flash" => .35, "glitch" => .4, _ => .6 }, s = 0;
@@ -105,12 +137,13 @@ public sealed partial class Edition
     }
 
     /// Range des fichiers dans le projet, à la suite. Le premier remplace l'exemple et choisit le format de l'image.
-    public void Importer(IReadOnlyList<string> cles)
+    public void Importer(IReadOnlyList<string> cles, bool pro = false)
     {
-        if (cles.Count == 0) return; Garder(); double L(string k) => P.Src[k] is { Genre: "image" } ? 3 : P.Src[k].Duree; var vus = cles.Where(k => P.Src[k].Genre != "audio").ToList(); bool neuf = S.Clips.All(c => c.Src == "demo"), vide = S.Clips.Count == 0 && S.Over.Count == 0;
+        if (cles.Count == 0) return; double L(string k) => P.Src[k] is { Genre: "image" } ? 3 : P.Src[k].Duree; var vus = cles.Where(k => P.Src[k].Genre != "audio").ToList(); bool neuf = S.Clips.All(c => c.Src == "demo"), vide = S.Clips.Count == 0 && S.Over.Count == 0;
+        bool range = pro && !neuf; if (range && vus.Count == cles.Count) return; Garder(); /* en mode Pro, les vidéos suivantes attendent dans les médias */
         if (vus.Count > 0 && neuf) { S.Clips.Clear(); if (!vide) { S.Fx.Clear(); S.Texts.Clear(); S.Over.RemoveAll(o => o.Src == "demo"); } double r = P.Src[vus[0]].Forme; S.Ratio = r > 1.2 ? "16:9" : r < .85 ? "9:16" : "1:1"; }
-        double a = neuf ? 0 : S.Clips.Sum(c => c.Duree), t = vus.Count > 0 ? 0 : T; foreach (var k in vus) S.Clips.Add(new() { Src = k, Out = L(k) }); foreach (var k in cles.Except(vus)) { S.Aud.Add(new() { Src = k, T = t, Out = L(k), N = 1 }); t += L(k); }
-        Sel = null; if (vus.Count > 0) T = a; Caler();
+        double a = neuf ? 0 : S.Clips.Sum(c => c.Duree), t = vus.Count > 0 ? 0 : T; if (!range) foreach (var k in vus) S.Clips.Add(new() { Src = k, Out = L(k) }); foreach (var k in cles.Except(vus)) { S.Aud.Add(new() { Src = k, T = t, Out = L(k), N = 1 }); t += L(k); }
+        Sel = null; if (vus.Count > 0 && !range) T = a; Caler();
     }
     public string NouvelleSource(Source s) { int i = 1; while (P.Src.ContainsKey("s" + i)) i++; P.Src["s" + i] = s; return "s" + i; }
     /// Met le son d'une vidéo sur sa propre piste.

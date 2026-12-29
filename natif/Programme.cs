@@ -89,6 +89,7 @@ public static class Programme
                     case "splitAny": e.Agir(() => e.CouperIci()); break; case "del": e.Supprimer(); break; case "copy": if (e.Copier()) msg = "Copié"; break; case "paste": e.Coller(); break; case "dup": e.Dupliquer(); break; case "trim": if (!e.Rogner(x[1].GetBoolean())) msg = "Place le curseur dans l'élément"; break;
                     case "transitions": e.Agir(() => e.Transitions(a)); break; case "apply": e.Agir(() => e.Appliquer(x[1].EnumerateArray())); break; case "place2": e.Agir(() => e.Poser(a, x[2].GetString()!, x[3].GetDouble())); break;
                     case "setTr": if (e.Choisi is Posable o && e.Sel!.Value.k != "aud") { double? V(string k) => x[1].Champ(k) is { ValueKind: JsonValueKind.Number } v ? v.GetDouble() : null; e.Agir(() => e.Bouger(o, V("x"), V("y"), V("z"), V("r"), V("o"))); } break;
+                    case "drag": if (e.Choisi is { } od) { double z = x[4].GetDouble(), dx = x[2].GetDouble(), s0 = e.Debut(od); e.Aimant = x[5].GetBoolean(); var g = e.Saisir(a[0]); foreach (var q in new[] { .5, 1 }) e.Tirer(g, dx * q, x[3].Texte(), z); e.Deposer(g, Math.Max(0, s0 + .1 + dx)); } break;
                     case "silences": msg = e.S.Clips.Any(q => e.P.Src[q.Src].Genre == "video") ? e.Silences(voix.Where(v => e.Utilises.Contains(v.Key) && v.Key != "demo").ToDictionary()) : "Ajoute d'abord une vidéo où on parle"; break; case "undo": e.Annuler(); break; case "redo": e.Retablir(); break; case "phrase": note = e.Finir(e.SansIA(a.Trim(), vus)); break;
                 }
             }
