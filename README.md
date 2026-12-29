@@ -13,7 +13,7 @@
 - `desktop/` : la fenêtre Windows, l'installateur, les projets, les mises à jour et la clé d'IA
 - `.github/workflows/exe.yml` : fabrique le .exe à chaque changement de l'application. Pour une nouvelle version, change `version` dans `package.json`.
 
-Sur PC : `npm ci`, `npm run moteur` (il faut cmake et un compilateur C++), `npx install-electron`, puis `npm start`.
+Sur PC : `npm ci`, `npm run moteur` (il faut cmake et un compilateur C++), `node node_modules/electron/install.js`, puis `npm start`.
 
 ## Ce qu'il sait faire
 
