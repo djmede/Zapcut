@@ -27,7 +27,7 @@ public static class F {
 '@
 function Photo($h, $n) { $r = New-Object F+R; [void][F]::GetWindowRect($h, [ref]$r); $b = New-Object Drawing.Bitmap ($r.r - $r.l), ($r.b - $r.t); $g = [Drawing.Graphics]::FromImage($b); $dc = $g.GetHdc(); [void][F]::PrintWindow($h, $dc, 2); $g.ReleaseHdc($dc); $b.Save("$S\$n.png"); $b.Dispose() }
 function Attends($cond, $s) { for ($i = 0; $i -lt $s * 4; $i++) { if (& $cond) { return $true }; Start-Sleep -Milliseconds 250 }; $false }
-function Bouton($p, $t, $s = 60) { $script:hb = [IntPtr]::Zero; if (Attends { $w = [F]::Top($p.Id); if ($w -eq [IntPtr]::Zero) { return $false }; $script:hw = $w; $script:hb = [F]::Enfant($w, $t); $script:hb -ne [IntPtr]::Zero -and [F]::IsWindowEnabled($script:hb) } $s) { return $script:hb }; throw "Pas de bouton : $t" }
+function Bouton($p, $t, $s = 60) { $script:hb = [IntPtr]::Zero; if (Attends { $w = [F]::Top($p.Id); if ($w -eq [IntPtr]::Zero) { return $false }; $script:hw = $w; $script:hb = [F]::Enfant($w, $t); $script:hb -ne [IntPtr]::Zero -and [F]::IsWindowEnabled($script:hb) } $s) { return $script:hb }; $v = New-Object Collections.Generic.List[string]; if ($hw) { [void][F]::EnumChildWindows($hw, [F+E]{ param($h, $l) if ([F]::IsWindowVisible($h)) { $v.Add([F]::T($h)) }; $true }, [IntPtr]::Zero) }; throw "Pas de bouton : $t. Fini : $($p.HasExited). A l'ecran : $($v -join ' / ')" }
 function Clic($h) { [void][F]::PostMessage($h, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) }
 function Coche($h) { [int][F]::SendMessage($h, 0xF0, [IntPtr]::Zero, [IntPtr]::Zero) -eq 1 }
 function Zap { Get-Process Zapcut -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } }
@@ -66,4 +66,5 @@ finally {
   if ($srv) { Stop-Process -Id $srv.Id -Force -ErrorAction SilentlyContinue }; Fermer
   foreach ($d in $natif, $vieux, "$env:LOCALAPPDATA\zapcut-updater") { if ((Test-Path $d) -and $avant -notcontains $d) { Remove-Item $d -Recurse -Force -ErrorAction SilentlyContinue } }
 }
+if ($script:mal -and $env:CI) { Write-Host ("::error::" + ((Get-Content $log -Encoding UTF8) -join "%0A")) }
 exit [int]($script:mal -gt 0)

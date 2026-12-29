@@ -32,7 +32,7 @@ jobs:
         run: npm run moteur
       - run: node natif/ffmpeg.mjs
       - name: Résultats de référence, tirés de l'ancienne version
-        run: for f in actions mots images sons; do node natif/tests/$f.mjs || exit 1; done
+        run: for f in images actions mots sons; do node natif/tests/$f.mjs || exit 1; done
       - run: dotnet build natif/Zapcut.Natif.csproj -c Release -v q --nologo
       - name: Essais du cœur, des IA simulées, des attaques et de l'export
         run: DEPUIS=natif bash natif/tests/lancer.sh "--essai-mots tests/ref" "--essai-actions tests/ref" "--essai-projets tests/ref ../app/exemple.mp4" "--essai-son tests/ref" "--essai-images tests/ref processeur" "--essai-ia" "--essai-export ../app/exemple.mp4 ../tests/voix.mp4"
