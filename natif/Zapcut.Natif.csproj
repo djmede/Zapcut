@@ -4,7 +4,7 @@
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <RootNamespace>Zapcut</RootNamespace>
     <AssemblyName>Zapcut</AssemblyName>
-    <Version>0.7.0</Version>
+    <Version>0.8.0</Version>
     <Product>Zapcut</Product>
     <Company>mede</Company>
     <Copyright>Copyright © 2026 mede</Copyright>

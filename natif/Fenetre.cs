@@ -29,7 +29,7 @@ sealed partial class Fenetre : Window
 
     public Fenetre(string? fichier, int nb, int mesure, bool cpu)
     {
-        this.mesure = mesure; Title = "Zapcut"; Width = 1280; Height = 820; MinWidth = 420; MinHeight = 600; Confirmer = t => MessageBox.Show(this, t, "Zapcut", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) == MessageBoxResult.OK; WindowStartupLocation = WindowStartupLocation.CenterScreen; Background = Ui.C("bg"); Foreground = Ui.C("ink"); FontFamily = Ui.Rubik; FontSize = 16; Focusable = true; FocusVisualStyle = null; UseLayoutRounding = true;
+        this.mesure = mesure; Title = "Zapcut"; Resources[SystemColors.ControlBrushKey] = Ui.C("bande"); /* le coin entre deux ascenseurs */ Width = 1280; Height = 820; MinWidth = 420; MinHeight = 600; Confirmer = t => MessageBox.Show(this, t, "Zapcut", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) == MessageBoxResult.OK; WindowStartupLocation = WindowStartupLocation.CenterScreen; Background = Ui.C("bg"); Foreground = Ui.C("ink"); FontFamily = Ui.Rubik; FontSize = 16; Focusable = true; FocusVisualStyle = null; UseLayoutRounding = true;
         Demander = (f, n) => { var d = new OpenFileDialog { Filter = f, Multiselect = n }; return d.ShowDialog(this) == true ? d.FileNames : []; }; Destination = (f, n) => { var d = new SaveFileDialog { Filter = f, FileName = n }; return d.ShowDialog(this) == true ? d.FileName : null; };
         var ex = Path.Combine(AppContext.BaseDirectory, "exemple.mp4"); if (Medias.Examiner(ex) is { } s) Projet.Exemple = s with { Nom = "Exemple" }; e.Ouvrir(Projet.Depart()); e.T = 4.78;
         apercu = new(e, cpu) { Avance = () => { Tete(); Niveaux(); }, Etat = () => { triangle.Data = Geometry.Parse(apercu!.Joue ? Arret : Lecture); Ui.Nom(lire!, apercu.Joue ? "Pause" : "Lecture"); Niveaux(); } };
@@ -84,7 +84,7 @@ sealed partial class Fenetre : Window
     internal bool Occupee => occupe || stopExport != null || voile.Visibility == Visibility.Visible; internal bool Bouge => niveaux.Any(n => n.h.ScaleY > 0);
     internal string Message => dit.Visibility == Visibility.Visible ? message.Text : "";
     void Dire(string t) { message.Text = t; dit.Visibility = Visibility.Visible; silence.Stop(); silence.Start(); (UIElementAutomationPeer.FromElement(message) ?? UIElementAutomationPeer.CreatePeerForElement(message))?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged); }
-    void Tout() { Bande(); Table(); Panneau(); Outils(); apercu.Placer(); }
+    internal void Tout() { Bande(); Table(); Panneau(); Outils(); apercu.Placer(); }
     void Outils() { annuler.IsEnabled = e.PeutAnnuler; retablir.IsEnabled = e.PeutRefaire; exporter.IsEnabled = e.Duree > 0; vide.Visibility = e.Duree > 0 ? Visibility.Collapsed : Visibility.Visible; foreach (var (k, b) in formats) ((ToggleButton)b).IsChecked = e.S.Ratio == k; if (pret) { garde.Stop(); garde.Start(); } }
     void Agir(Action f) { apercu.Pause(); e.Agir(f); Tout(); }
     void Faire(Action f) { apercu.Pause(); f(); Tout(); }
