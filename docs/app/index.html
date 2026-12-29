@@ -29,7 +29,7 @@ h1{font-size:19px;font-weight:900;margin:0 auto 0 0;white-space:nowrap}
 <button id="pro" aria-pressed="false">Pro</button>
 <button class="ic" id="undo" aria-label="Annuler"><svg viewBox="0 0 24 24"><path d="M9 7L4 12l5 5M4 12h10a6 6 0 010 12" transform="translate(0 -3)"/></svg></button>
 <button class="ic" id="redo" aria-label="Rétablir"><svg viewBox="0 0 24 24"><path d="M15 7l5 5-5 5M20 12H10a6 6 0 000 12" transform="translate(0 -3)"/></svg></button>
-<button class="ic" id="gear" aria-label="Réglages de l'IA" hidden><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
+<button class="ic" id="gear" aria-label="Réglages" hidden><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
 <button class="main" id="export">Exporter</button></header>
 
 <style>
@@ -105,11 +105,16 @@ details{border-top:1px solid var(--hi);margin-top:8px}summary{cursor:pointer;pad
 <input type="file" id="file" accept="video/*,image/*,audio/*" multiple hidden><input type="file" id="afile" accept="audio/*" hidden>
 <div id="dlg" hidden><div><h2 id="dt"></h2><p id="dp"></p><progress id="dg" max="1" value="0"></progress><div class="bts"><button class="main" id="dsave" hidden>Enregistrer la vidéo</button><button id="dx">Annuler</button></div></div></div>
 
-<div id="set" hidden><div role="dialog" aria-labelledby="st"><h2 id="st">Ton IA</h2><p>Utilise ta propre clé. Elle est chiffrée sur ce PC. Tes demandes et quelques images de tes vidéos sont envoyées à l'IA que tu choisis, et ton fournisseur te facture l'utilisation.</p>
+<style>
+#set{overflow-y:auto}#set section+section{border-top:1px solid var(--hi);margin-top:18px;padding-top:18px}#set progress{width:100%;height:12px;accent-color:var(--hot);margin-bottom:12px}#set .chk{display:flex;align-items:center;gap:10px;color:var(--ink);margin:12px 0 0}#set .chk input{width:22px;min-height:22px;height:22px;margin:0;accent-color:var(--hot)}#gear{position:relative}#gear.new::after{content:"";position:absolute;top:7px;right:7px;width:11px;height:11px;border-radius:50%;background:var(--hot)}
+#hello{position:fixed;inset:0;z-index:6;background:var(--bg);display:grid;place-items:center;padding:24px;overflow-y:auto}#hello>div{width:min(760px,100%);display:grid;gap:22px}#hello h2{font-size:clamp(32px,5vw,46px);line-height:1.05;margin:0;font-weight:900}#hello p{margin:0;color:var(--dim);font-size:17px}#hello ol{margin:0;padding-left:1.3em;display:grid;gap:8px;font-size:17px}#hello .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px}#hello .two button{text-align:left;padding:20px;border-radius:18px;font-size:16px;color:var(--dim)}#hello .two b{display:block;font-size:22px;color:var(--ink);margin-bottom:4px}#hello .two button:first-child{background:var(--hot);color:#4a1507}#hello .two button:first-child b{color:#2a0b03}
+</style>
+<div id="hello" role="dialog" aria-modal="true" aria-labelledby="hh" hidden><div><h2 id="hh">Bienvenue dans Zapcut</h2><p>Ton premier montage en trois étapes :</p><ol><li>Ajoute tes vidéos, tes photos ou tes sons.</li><li>Clique sur « Couper les silences » ou « Montage automatique » pour gagner du temps.</li><li>Ajoute tes effets, puis clique sur « Exporter ».</li></ol><p>Comment veux-tu commencer ? Les outils sont les mêmes, et tu peux changer quand tu veux avec le bouton « Pro ».</p><div class="two"><button id="h1s"><b>Mode Simple</b>De gros boutons, pour aller vite.</button><button id="h1p"><b>Mode Pro</b>Plusieurs pistes et une timeline classique.</button></div></div></div>
+<div id="set" hidden><div role="dialog" aria-label="Réglages"><section><h2>Mises à jour</h2><p id="umsg" role="status"></p><progress id="ubar" max="100" value="0" hidden></progress><div class="bts"><button class="main" id="ugo">Chercher une mise à jour</button></div><label class="chk"><input type="checkbox" id="uauto">Vérifier au démarrage</label></section><section><h2 id="st">Ton IA</h2><p>Utilise ta propre clé. Elle est chiffrée sur ce PC. Tes demandes et quelques images de tes vidéos sont envoyées à l'IA que tu choisis, et ton fournisseur te facture l'utilisation.</p>
 <label>IA<select id="sprov"><option value="anthropic">Claude (Anthropic)</option><option value="openai">ChatGPT (OpenAI)</option><option value="gemini">Gemini (Google)</option></select></label>
 <label>Clé API<input type="password" id="skey" autocomplete="off" spellcheck="false"></label>
 <label id="smodl" hidden>Modèle<select id="smod"></select></label><p id="smsg" role="status"></p>
-<div class="bts"><button class="main" id="sok">Vérifier la clé</button><button id="sdel">Effacer la clé</button><button id="sx">Fermer</button></div></div></div>
+<div class="bts"><button class="main" id="sok">Vérifier la clé</button><button id="sdel">Effacer la clé</button></div></section><section><div class="bts"><button id="sx">Fermer</button></div></section></div></div>
 
 <script>
 {
@@ -474,7 +479,7 @@ $('undo').onclick=()=>{hop(past,future);seek(T)};$('redo').onclick=()=>{hop(futu
 $('play').onclick=()=>playing?stop():start();$('scrub').oninput=e=>seek(+e.target.value);
 let mv=null;const place=e=>{const o=cur(),r=cv.getBoundingClientRect();if(!o||sel.k==='clip'||sel.k==='aud'||(sel.k==='fx'&&!FX[o.type].pos))return false;if(!mv){push();mv=true}const v={x:clamp((e.clientX-r.left)/r.width,0,1),y:clamp((e.clientY-r.top)/r.height,0,1)};if(sel.k==='fx')Object.assign(o,v);else setTr(o,v);draw();tools();return true};
 cv.addEventListener('pointerdown',e=>{if(!dur())return;if(playing)return stop();if(place(e))cv.setPointerCapture(e.pointerId);else start()});cv.addEventListener('click',()=>{if(!dur())$('file').click()});cv.addEventListener('pointermove',e=>{if(mv)place(e)});for(const n of['pointerup','pointercancel'])cv.addEventListener(n,()=>mv=null);
-addEventListener('keydown',e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)&&e.target.type!=='range'||!$('dlg').hidden||!$('set').hidden)return;const c=e.ctrlKey||e.metaKey,k=e.key.toLowerCase(),rg=e.target.type==='range';let f;
+addEventListener('keydown',e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)&&e.target.type!=='range'||!$('dlg').hidden||!$('set').hidden||!$('hello').hidden)return;const c=e.ctrlKey||e.metaKey,k=e.key.toLowerCase(),rg=e.target.type==='range';let f;
  if(c)f={z:()=>$(e.shiftKey?'redo':'undo').click(),y:()=>$('redo').click(),c:cur()&&copy,v:paste,d:dup,k:cutNow}[k];
  else if(k===' ')f=e.target.tagName!=='BUTTON'&&(()=>$('play').click());else if(k==='delete'||k==='backspace')f=cur()&&del;
  else if(k==='arrowleft'||k==='arrowright')f=!rg&&(()=>{seek(T+(k==='arrowleft'?-1:1)*(e.shiftKey?1:1/30))});else if(k==='home')f=!rg&&(()=>seek(0));else if(k==='end')f=!rg&&(()=>seek(dur()));
@@ -527,8 +532,16 @@ async function restore(r){stop();const p=r.project,lost=[],o=p.S,list=x=>Array.i
  past=[];future=[];sel=null;T=0;size();seekVideo();all();toast(lost.length?`Fichiers introuvables : ${lost.join(', ')}`:'Projet ouvert')}
 const smsg=t=>$('smsg').textContent=t;let found=false;
 function resetSet(){found=false;$('smodl').hidden=true;$('sok').textContent='Vérifier la clé'}
-async function settings(){const a=await zapcut.ai();hasKey=a.hasKey;resetSet();if(a.provider)$('sprov').value=a.provider;$('skey').value='';$('skey').placeholder=a.hasKey?'Clé déjà enregistrée':'Colle ta clé ici';$('sdel').hidden=!a.hasKey;smsg(a.hasKey?`Modèle actuel : ${a.model}`:'');$('set').hidden=false;$('skey').focus()}
+async function settings(){const a=await zapcut.ai();hasKey=a.hasKey;resetSet();if(a.provider)$('sprov').value=a.provider;$('skey').value='';$('skey').placeholder=a.hasKey?'Clé déjà enregistrée':'Colle ta clé ici';$('sdel').hidden=!a.hasKey;smsg(a.hasKey?`Modèle actuel : ${a.model}`:'');$('set').hidden=false;$('sx').focus()}
 if(window.zapcut){$('gear').hidden=false;$('gear').onclick=settings;$('sx').onclick=()=>{$('set').hidden=true;$('skey').value=''};$('sprov').onchange=$('skey').oninput=()=>{resetSet();smsg('')};
+ /* Mises à jour : la page affiche l'état, tout le travail se fait dans desktop/main.js. */
+ let ust=null;const showUp=s=>{const told=ust?.step;ust=s;const v=`Tu as la version ${s.version}.`;$('umsg').textContent={idle:v,off:`${v} ${s.message}`,checking:'Recherche en cours…',latest:`${v} C'est la plus récente.`,available:`La version ${s.next} est disponible. ${v}`,downloading:`Téléchargement de la version ${s.next} : ${s.percent} %`,ready:`La version ${s.next} est prête. Zapcut va se fermer, s'installer et se rouvrir avec ton montage.`,error:`${v} ${s.message}`}[s.step]||v;
+  $('ubar').hidden=s.step!=='downloading';$('ubar').value=s.percent;$('ugo').textContent={available:'Télécharger',ready:'Installer et redémarrer'}[s.step]||'Chercher une mise à jour';$('ugo').disabled=['checking','downloading','off'].includes(s.step);$('uauto').checked=s.auto;const nw=['available','ready'].includes(s.step);$('gear').classList.toggle('new',nw);$('gear').setAttribute('aria-label',nw?'Réglages, mise à jour disponible':'Réglages');if(s.step==='available'&&told!=='available'&&$('set').hidden)toast(`Zapcut ${s.next} est disponible, dans les réglages`)};
+ zapcut.update.onChange(showUp);zapcut.update.state().then(showUp).catch(()=>{});
+ $('ugo').onclick=async()=>{try{if(ust?.step==='available')await zapcut.update.download();else if(ust?.step==='ready'){stop();await zapcut.autosave(project());await zapcut.update.install()}else await zapcut.update.check()}catch{$('umsg').textContent="La mise à jour n'a pas marché. Réessaie plus tard."}};
+ $('uauto').onchange=e=>zapcut.update.auto(e.target.checked).then(showUp).catch(()=>{});
+ const bye=v=>{$('hello').hidden=true;try{localStorage.setItem('zapcut-bienvenue','1')}catch{}setPro(v);if(v)tab='plans';all();$('play').focus()};let seen=1;try{seen=localStorage.getItem('zapcut-bienvenue')}catch{}
+ if(!seen){$('hello').hidden=false;$('h1s').focus()}$('h1s').onclick=()=>bye(false);$('h1p').onclick=()=>bye(true);
  $('sdel').onclick=async()=>{await zapcut.clearAI();hasKey=false;settings();panel()};
  $('sok').onclick=async()=>{const p=$('sprov').value,k=$('skey').value;$('sok').disabled=true;try{if(!found){smsg('Vérification…');const l=await zapcut.models(p,k);if(!l.length)throw Error('Aucun modèle disponible avec cette clé.');$('smod').replaceChildren(...l.map(m=>h('option',{value:m.id},m.name)));$('smodl').hidden=false;found=true;$('sok').textContent='Enregistrer';smsg('Clé acceptée. Choisis un modèle.')}else{const a=await zapcut.setAI(p,k,$('smod').value);hasKey=a.hasKey;$('set').hidden=true;$('skey').value='';toast('IA enregistrée');panel()}}catch(e){smsg(e.message)}$('sok').disabled=false};
  const b64=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result.split(',')[1]);f.readAsDataURL(b)});

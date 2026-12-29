@@ -1,7 +1,7 @@
 const { app, BrowserWindow, ipcMain, dialog, protocol, safeStorage, shell, session } = require('electron');
 const path = require('path'), fs = require('fs'), { Readable } = require('stream');
 
-const SMOKE = process.argv.includes('--smoke-test');
+const SMOKE = process.argv.includes('--smoke-test'), UPTEST = process.argv.includes('--update-test');
 const ORIGIN = 'zapcut://app';
 const TYPES = { mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', mkv: 'video/x-matroska', avi: 'video/x-msvideo', ogv: 'video/ogg',
   jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', bmp: 'image/bmp', avif: 'image/avif',
@@ -136,6 +136,35 @@ handle('project:open', async () => {
   return hydrate(p, false);
 });
 
+/* Mises à jour : cherchées dans les Releases GitHub, jamais installées sans l'accord de la personne. */
+const prefs = () => path.join(app.getPath('userData'), 'reglages.json');
+const up = { step: 'idle', version: app.getVersion(), next: '', percent: 0, message: '', auto: readJSON(prefs())?.autoCheck !== false };
+let updater = null;
+const setUp = o => { Object.assign(up, o); if (win && !win.isDestroyed()) win.webContents.send('update', { ...up }); };
+function initUpdates() {
+  if (!app.isPackaged || process.platform !== 'win32') return setUp({ step: 'off', message: 'Les mises à jour marchent dans la version installée sur Windows.' });
+  updater = require('electron-updater').autoUpdater;
+  updater.autoDownload = false;
+  updater.autoInstallOnAppQuit = false;
+  updater.on('checking-for-update', () => setUp({ step: 'checking', message: '' }));
+  updater.on('update-available', i => setUp({ step: 'available', next: i.version }));
+  updater.on('update-not-available', () => setUp({ step: 'latest' }));
+  updater.on('download-progress', p => setUp({ step: 'downloading', percent: Math.round(p.percent) }));
+  updater.on('update-downloaded', () => setUp({ step: 'ready' }));
+  updater.on('error', e => {
+    const m = String(e?.message || e);
+    setUp({ step: 'error', message: /404|latest\.yml|No published/i.test(m) ? "Les mises à jour ne sont pas encore accessibles au public." : /net::|ENOTFOUND|ECONN|ETIMEDOUT/i.test(m) ? 'Pas de connexion internet. Réessaie plus tard.' : "La mise à jour n'a pas marché. Réessaie plus tard." });
+  });
+}
+const check = () => { if (updater && !['checking', 'downloading', 'ready'].includes(up.step)) updater.checkForUpdates().catch(() => {}); return { ...up }; };
+const download = () => { if (updater && up.step === 'available') { setUp({ step: 'downloading', percent: 0 }); updater.downloadUpdate().catch(() => {}); } return { ...up }; };
+const install = () => { if (updater && up.step === 'ready') setImmediate(() => updater.quitAndInstall(true, !UPTEST)); };
+handle('update:state', () => ({ ...up }));
+handle('update:check', check);
+handle('update:download', download);
+handle('update:install', install);
+handle('update:auto', on => { up.auto = !!on; writeSafe(prefs(), JSON.stringify({ autoCheck: up.auto })); return { ...up }; });
+
 function create() {
   win = new BrowserWindow({ width: 1280, height: 820, minWidth: 420, minHeight: 600, backgroundColor: '#0c2a2e', title: 'Zapcut', icon: path.join(__dirname, 'icon.png'), autoHideMenuBar: true, show: !SMOKE,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' } });
@@ -153,8 +182,15 @@ function create() {
     });
   }
   win.loadURL(ORIGIN + '/index.html');
+  initUpdates();
+  if (UPTEST) {
+    updater?.on('update-available', () => setTimeout(download, 100));
+    updater?.on('update-downloaded', () => setTimeout(install, 100));
+    updater?.on('error', e => { fs.writeFileSync('update-error.txt', String(e?.stack || e)); app.exit(3); });
+    check();
+  } else if (!SMOKE && up.auto) setTimeout(check, 4000);
 }
-if (!SMOKE && !app.requestSingleInstanceLock()) app.quit();
+if (!SMOKE && !UPTEST && !app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
   app.whenReady().then(() => {

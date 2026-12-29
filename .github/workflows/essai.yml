@@ -1,0 +1,54 @@
+name: Essayer l'installateur et la mise à jour
+on:
+  push:
+    branches: ['essai/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  essai:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run exe
+      - name: Installer comme une personne, avec captures
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          New-Item -ItemType Directory captures | Out-Null
+          function Shot($n) { $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height; $g = [System.Drawing.Graphics]::FromImage($i); $g.CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$pwd/captures/$n.png") }
+          $s = New-Object -ComObject WScript.Shell
+          Start-Process dist/Zapcut-Setup.exe
+          Start-Sleep 12; Shot 1-accueil
+          $s.SendKeys('{ENTER}'); Start-Sleep 4; Shot 2-installation
+          Start-Sleep 40; Shot 3-fin
+          $s.SendKeys('{ENTER}'); Start-Sleep 12; Shot 4-premier-lancement
+          Get-Process Zapcut -ErrorAction SilentlyContinue | Stop-Process -Force
+          $exe = "$env:LOCALAPPDATA/Programs/zapcut/Zapcut.exe"
+          if (!(Test-Path $exe)) { Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Depth 1; throw 'Zapcut pas installé' }
+          "Installé : $((Get-Item $exe).VersionInfo.ProductVersion)"
+      - name: Vraie mise à jour vers une version factice
+        shell: pwsh
+        run: |
+          $exe = "$env:LOCALAPPDATA/Programs/zapcut/Zapcut.exe"
+          npm version 9.9.9 --no-git-tag-version | Out-Null
+          npx electron-builder --win nsis --x64 --publish never "-c.directories.output=dist2" | Select-Object -Last 3
+          Start-Process python -ArgumentList '-m', 'http.server', '8055', '--bind', '127.0.0.1', '--directory', 'dist2' -WindowStyle Hidden
+          Set-Content "$env:LOCALAPPDATA/Programs/zapcut/resources/app-update.yml" "provider: generic`nurl: http://127.0.0.1:8055/`nupdaterCacheDirName: zapcut-updater"
+          Start-Process $exe -ArgumentList '--update-test'
+          for ($i = 0; $i -lt 40; $i++) { Start-Sleep 3; if (Test-Path update-error.txt) { Get-Content update-error.txt; throw 'erreur de mise à jour' }; $v = if (Test-Path $exe) { (Get-Item $exe).VersionInfo.ProductVersion }; if ("$v" -like '9.9.9*') { break } }
+          "Version après mise à jour : $v"
+          if ("$v" -notlike '9.9.9*') { throw 'pas mis à jour' }
+          Start-Sleep 5
+          $p = Start-Process $exe -ArgumentList '--smoke-test' -Wait -PassThru
+          "Démarrage après mise à jour : code $($p.ExitCode)"; if ($p.ExitCode -ne 0) { throw 'ne démarre plus' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: captures
+          path: captures

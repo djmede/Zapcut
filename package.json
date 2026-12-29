@@ -1,7 +1,7 @@
 {
   "name": "zapcut",
   "productName": "Zapcut",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Éditeur vidéo très simple, avec ou sans IA",
   "author": "djmede",
   "private": true,
@@ -14,7 +14,9 @@
     "appId": "fr.djmede.zapcut",
     "files": [
       "docs/app/**",
-      "desktop/**"
+      "desktop/main.js",
+      "desktop/preload.js",
+      "desktop/icon.png"
     ],
     "directories": {
       "output": "dist"
@@ -23,14 +25,34 @@
       "icon": "desktop/icon.ico"
     },
     "nsis": {
-      "oneClick": true,
+      "oneClick": false,
       "perMachine": false,
+      "allowToChangeInstallationDirectory": false,
       "artifactName": "Zapcut-Setup.exe",
-      "shortcutName": "Zapcut"
+      "shortcutName": "Zapcut",
+      "include": "desktop/installer.nsh",
+      "installerSidebar": "desktop/installer-cote.bmp",
+      "uninstallerSidebar": "desktop/installer-cote.bmp",
+      "installerHeader": "desktop/installer-entete.bmp",
+      "installerIcon": "desktop/icon.ico",
+      "uninstallerIcon": "desktop/icon.ico",
+      "installerLanguages": [
+        "fr_FR"
+      ],
+      "language": "1036",
+      "deleteAppDataOnUninstall": false
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "djmede",
+      "repo": "Zapcut"
     }
   },
   "devDependencies": {
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
   }
 }
