@@ -41,7 +41,7 @@ sealed class Fenetre : Window
 {
     readonly FrameworkElement ecran; readonly Slider barre = new() { Minimum = 0, IsMoveToPointEnabled = true, Margin = new(12, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center }; readonly TextBlock heure = new() { Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, MinWidth = 90 };
     readonly Button lire = B("Lecture"), exporter = B("Exporter"); readonly ComboBox effet = new() { MinWidth = 170, Margin = new(0, 0, 12, 0) }, couleur = new() { MinWidth = 120, Margin = new(0, 0, 12, 0) }, texte = new() { MinWidth = 120, Margin = new(0, 0, 12, 0) };
-    readonly Dictionary<double, LecteurPlan> couches = []; readonly Dictionary<string, SKImage> photos = []; readonly int nb, mesure; Projet p = new(); float[] son = []; double T, depart; bool joue, bouge, occupe, remplit; readonly Stopwatch montre = new(); WaveOut? sortie; SKImage? demo; double td = -1; SKSurface? toile; Cx? dessin; GRRecordingContext? carte; (int, int) taille;
+    readonly Dictionary<double, LecteurPlan> couches = []; readonly Dictionary<string, SKImage> photos = []; readonly int nb, mesure; Projet p = new(); Mixeur? mix; double T, depart; bool joue, bouge, occupe, remplit; readonly Stopwatch montre = new(); WaveOut? sortie; SKImage? demo; double td = -1; SKSurface? toile; Cx? dessin; GRRecordingContext? carte; (int, int) taille;
     readonly List<double> ecarts = []; long avant; int neuves;
     static Button B(string t) => new() { Content = t, Padding = new(14, 6, 14, 6), Margin = new(0, 0, 8, 0) };
 
@@ -61,7 +61,7 @@ sealed class Fenetre : Window
         garder.Click += (_, _) => { var d = new SaveFileDialog { Filter = "Projet Zapcut|*.zapcut", FileName = "mon-projet.zapcut" }; if (d.ShowDialog(this) == true) try { p.Enregistrer(d.FileName); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Dire(e.Message); } };
         lire.Click += (_, _) => { if (joue) Pause(); else Lire(); }; exporter.Click += async (_, _) => await Exporter(); barre.ValueChanged += (_, _) => { if (bouge) return; Pause(); Placer(barre.Value); };
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Space && e.OriginalSource is not ComboBoxItem) { e.Handled = true; if (joue) Pause(); else Lire(); } }; AllowDrop = true; Drop += (_, e) => { if (e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } l) Charger(l[0]); };
-        CompositionTarget.Rendering += (_, _) => Avancer(); Closed += (_, _) => { sortie?.Dispose(); Vider(); };
+        CompositionTarget.Rendering += (_, _) => Avancer(); Closed += (_, _) => { sortie?.Dispose(); mix?.Dispose(); Vider(); };
         Loaded += (_, _) => { Charger(f == null ? Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../app/exemple.mp4")) : Path.GetFullPath(f)); if (mesure > 0) Lire(); };
     }
     void Dire(string t) => MessageBox.Show(this, t, "Zapcut");
@@ -71,13 +71,10 @@ sealed class Fenetre : Window
         if (occupe) return; Pause(); Projet? n;
         try { n = f.EndsWith(".zapcut", StringComparison.OrdinalIgnoreCase) ? Projet.Ouvrir(f, l => MessageBox.Show(this, $"Ce projet utilise des fichiers du réseau :\n{string.Join("\n", l.Take(4))}\n\nOuvre-les seulement si tu connais cet emplacement.", "Zapcut", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) == MessageBoxResult.OK) : Programme.Simple(f); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { if (mesure > 0) throw; Dire(e.Message); return; }
-        if (n == null) return; if (n.Perdus.Count > 0) Dire($"Fichiers introuvables : {string.Join(", ", n.Perdus)}"); Vider(); p = n; son = []; double d = p.S.Duree;
+        if (n == null) return; if (n.Perdus.Count > 0) Dire($"Fichiers introuvables : {string.Join(", ", n.Perdus)}"); Vider(); p = n; double d = p.S.Duree;
         if (!f.EndsWith(".zapcut", StringComparison.OrdinalIgnoreCase)) { for (double t = Math.Min(2, d / 4); t < d; t += 4) p.S.Fx.Add(Programme.Boum(t)); for (int i = 1; i < nb; i++) p.S.Over.Add(new() { Src = "s1", T = 0, Out = d, N = i % 2 + 1, Z = .3, X = .2 + .3 * (i - 1), Y = .75 }); }
-        try { if (d > 0) { var s = p.Src.GetValueOrDefault("s1"); if (p.S.Clips.Count == 1 && s is { Genre: "video", Chemin: { } c } && Lecteur.Contient(c, AVMediaType.AVMEDIA_TYPE_AUDIO)) { using var l = new LecteurSon(c); son = l.Tout(); } else son = Musique(d); } } catch (IOException e) { Dire(e.Message); }
         remplit = true; effet.SelectedIndex = couleur.SelectedIndex = texte.SelectedIndex = -1; remplit = false; barre.Maximum = d; Placer(0);
     }
-    /// Une vidéo muette ou un projet reçoit la musique « Énergie » : le vrai mixage des pistes arrive à l'étape 3.
-    static float[] Musique(double d) { using var l = new LecteurSon(Path.Combine(AppContext.BaseDirectory, "energie.m4a")); var m = l.Tout(); var s = new float[(int)(d * LecteurSon.Hz) * 2]; for (int i = 0; i < s.Length; i++) s[i] = m[i % m.Length]; return s; }
     void Placer(double t) { T = t; Suivre(true); Montrer(); }
     /// Fait avancer les vidéos visibles, prépare celle qui suit et ferme les autres.
     void Suivre(bool saut)
@@ -90,10 +87,10 @@ sealed class Fenetre : Window
     void Lire()
     {
         if (p.S.Duree <= 0 || occupe) return; Pause(); if (T >= barre.Maximum - .05) Placer(0); depart = T; joue = true; lire.Content = "Pause"; avant = 0;
-        if (son.Length > 0) { try { sortie = new WaveOut { BufferMilliseconds = 40 }; sortie.Init(new Piste(son, (int)(T * LecteurSon.Hz) * 2)); sortie.Play(); } catch (NAudio.MmException) { sortie?.Dispose(); sortie = null; } }
+        mix = new(p, T); try { sortie = new WaveOut { BufferMilliseconds = 40 }; sortie.Init(new Piste(mix, (long)Math.Round((p.S.Duree - T) * LecteurSon.Hz) * 2)); sortie.Play(); } catch (NAudio.MmException) { sortie?.Dispose(); sortie = null; /* pas de haut-parleur : l'image suit la montre */ }
         montre.Restart();
     }
-    void Pause() { if (!joue) return; joue = false; lire.Content = "Lecture"; sortie?.Dispose(); sortie = null; }
+    void Pause() { if (!joue) return; joue = false; lire.Content = "Lecture"; sortie?.Dispose(); sortie = null; mix?.Dispose(); mix = null; }
     void Avancer()
     {
         if (!joue) return;
@@ -117,10 +114,10 @@ sealed class Fenetre : Window
     async Task Exporter()
     {
         if (p.S.Duree <= 0 || occupe) return; Pause(); var d = new SaveFileDialog { Filter = "Vidéo MP4|*.mp4", FileName = "zapcut.mp4" }; if (d.ShowDialog(this) != true) return; occupe = true; IsEnabled = false;
-        try { await Task.Run(() => Export.Projet(d.FileName, p, son, Export.Encodeur(), q => Dispatcher.BeginInvoke(() => exporter.Content = $"{q:P0}"))); Dire("Ta vidéo est prête."); }
+        try { await Task.Run(() => Export.Projet(d.FileName, p, Export.Encodeur(), q => Dispatcher.BeginInvoke(() => exporter.Content = $"{q:P0}"))); Dire("Ta vidéo est prête."); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Dire(e.Message); }
         finally { occupe = false; IsEnabled = true; exporter.Content = "Exporter"; }
     }
-    sealed class Piste(float[] s, int i) : ISampleProvider
-    { int pos = i; public WaveFormat WaveFormat { get; } = WaveFormat.CreateIeeeFloatWaveFormat(LecteurSon.Hz, 2); public int Read(Span<float> b) { int k = Math.Clamp(s.Length - pos, 0, b.Length); s.AsSpan(Math.Min(pos, s.Length), k).CopyTo(b); pos += k; return k; } }
+    sealed class Piste(Mixeur m, long reste) : ISampleProvider
+    { public WaveFormat WaveFormat { get; } = WaveFormat.CreateIeeeFloatWaveFormat(LecteurSon.Hz, 2); public int Read(Span<float> b) { int k = (int)Math.Min(reste, b.Length); m.Lire(b[..k]); reste -= k; return k; } }
 }
