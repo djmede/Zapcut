@@ -1,0 +1,108 @@
+using FFmpeg.AutoGen;
+using SkiaSharp;
+using System.IO;
+namespace Zapcut;
+
+public static class Ff
+{
+    public static readonly string Dossier = Path.Combine(AppContext.BaseDirectory, "ffmpeg");
+    public static void Init() { ffmpeg.RootPath = Dossier; ffmpeg.av_log_set_level(ffmpeg.AV_LOG_ERROR); }
+    public static int Ok(int r, string quoi) => r >= 0 ? r : throw new IOException($"{quoi} (erreur FFmpeg {r})");
+}
+
+/// Ouvre un fichier et décode une de ses pistes, image par image ou son par morceaux.
+public unsafe class Lecteur : IDisposable
+{
+    protected AVFormatContext* F; protected AVCodecContext* C; protected AVFrame* Fr = ffmpeg.av_frame_alloc(); readonly AVPacket* pk = ffmpeg.av_packet_alloc();
+    protected AVStream* St; int piste; bool fini;
+    public double Duree => F->duration / (double)ffmpeg.AV_TIME_BASE;
+    public static bool Contient(string f, AVMediaType type) { try { using var l = new Lecteur(f, type); return true; } catch (IOException) { return false; } }
+
+    public Lecteur(string fichier, AVMediaType type)
+    {
+        try
+        {
+            AVFormatContext* f = null; Ff.Ok(ffmpeg.avformat_open_input(&f, fichier, null, null), "Fichier illisible"); F = f;
+            Ff.Ok(ffmpeg.avformat_find_stream_info(F, null), "Fichier illisible");
+            AVCodec* codec = null; piste = Ff.Ok(ffmpeg.av_find_best_stream(F, type, -1, -1, &codec, 0), "Piste absente"); St = F->streams[piste];
+            C = ffmpeg.avcodec_alloc_context3(codec); Ff.Ok(ffmpeg.avcodec_parameters_to_context(C, St->codecpar), "Format inconnu"); C->thread_count = 0;
+            Ff.Ok(ffmpeg.avcodec_open2(C, codec, null), "Format non pris en charge");
+        }
+        catch { Dispose(); throw; }
+    }
+    /// Décode la suite dans Fr. Faux à la fin du fichier.
+    protected bool Suite()
+    {
+        while (true)
+        {
+            int r = ffmpeg.avcodec_receive_frame(C, Fr);
+            if (r == 0) return true;
+            if (r == ffmpeg.AVERROR_EOF) return false;
+            if (r != ffmpeg.AVERROR(ffmpeg.EAGAIN)) Ff.Ok(r, "Image abîmée");
+            if (fini) return false;
+            while ((r = ffmpeg.av_read_frame(F, pk)) >= 0 && pk->stream_index != piste) ffmpeg.av_packet_unref(pk);
+            if (r < 0) { fini = true; ffmpeg.avcodec_send_packet(C, null); } else { ffmpeg.avcodec_send_packet(C, pk); ffmpeg.av_packet_unref(pk); }
+        }
+    }
+    protected double Instant => (Fr->best_effort_timestamp - (St->start_time == ffmpeg.AV_NOPTS_VALUE ? 0 : St->start_time)) * ffmpeg.av_q2d(St->time_base);
+    protected void Reculer(double t)
+    {
+        long ts = (long)(t / ffmpeg.av_q2d(St->time_base)) + (St->start_time == ffmpeg.AV_NOPTS_VALUE ? 0 : St->start_time);
+        Ff.Ok(ffmpeg.av_seek_frame(F, piste, ts, ffmpeg.AVSEEK_FLAG_BACKWARD), "Déplacement impossible"); ffmpeg.avcodec_flush_buffers(C); fini = false;
+    }
+    public virtual void Dispose()
+    {
+        fixed (AVFormatContext** f = &F) ffmpeg.avformat_close_input(f); fixed (AVCodecContext** c = &C) ffmpeg.avcodec_free_context(c);
+        fixed (AVFrame** f = &Fr) ffmpeg.av_frame_free(f); var p = pk; ffmpeg.av_packet_free(&p); GC.SuppressFinalize(this);
+    }
+}
+
+public unsafe class LecteurVideo(string fichier) : Lecteur(fichier, AVMediaType.AVMEDIA_TYPE_VIDEO)
+{
+    SwsContext* sws; bool prete; double pas = 1 / 30.0;
+    public int L => C->width; public int H => C->height;
+
+    /// Avance jusqu'à l'image visible à l'instant t et la copie dans b. Faux si b n'a pas besoin de changer.
+    public bool Vers(double t, SKBitmap b, bool saut = false)
+    {
+        if (saut) { Reculer(t); prete = false; }
+        bool neuf = false;
+        while (!prete || Instant + pas <= t + 1e-4) { if (!Suite()) break; prete = neuf = true; pas = Fr->duration > 0 ? Fr->duration * ffmpeg.av_q2d(St->time_base) : pas; }
+        if (neuf && Fr->width > 0) Copier(b);
+        return neuf;
+    }
+    void Copier(SKBitmap b)
+    {
+        if (sws == null)
+        {
+            sws = ffmpeg.sws_getContext(L, H, (AVPixelFormat)Fr->format, b.Width, b.Height, AVPixelFormat.AV_PIX_FMT_BGRA, (int)SwsFlags.SWS_BILINEAR, null, null, null);
+            if (sws == null) throw new IOException("Format d'image non pris en charge");
+            /* Sans indication dans le fichier, la HD est en BT.709 et le reste en BT.601. */
+            int esp = Fr->colorspace == AVColorSpace.AVCOL_SPC_UNSPECIFIED ? (H >= 720 ? 1 : 5) : (int)Fr->colorspace;
+            int_array4 k = *(int_array4*)ffmpeg.sws_getCoefficients(esp); ffmpeg.sws_setColorspaceDetails(sws, k, Fr->color_range == AVColorRange.AVCOL_RANGE_JPEG ? 1 : 0, k, 1, 0, 1 << 16, 1 << 16);
+        }
+        var d = new byte*[] { (byte*)b.GetPixels(), null, null, null }; var ls = new[] { b.RowBytes, 0, 0, 0 };
+        Ff.Ok(ffmpeg.sws_scale(sws, Fr->data, Fr->linesize, 0, H, d, ls), "Conversion impossible"); b.NotifyPixelsChanged();
+    }
+    public override void Dispose() { ffmpeg.sws_freeContext(sws); sws = null; base.Dispose(); }
+}
+
+public unsafe class LecteurSon(string fichier) : Lecteur(fichier, AVMediaType.AVMEDIA_TYPE_AUDIO)
+{
+    public const int Hz = 48000;
+    /// Tout le son, en stéréo 48 kHz, gauche et droite alternées.
+    /// shortcut: le son entier est en mémoire (environ 1,4 Go par heure), à lire par morceaux avant les longues vidéos.
+    public float[] Tout()
+    {
+        var sortie = new List<float>((int)(Duree * Hz * 2) + Hz); SwrContext* ctx = null; AVChannelLayout st; ffmpeg.av_channel_layout_default(&st, 2);
+        Ff.Ok(ffmpeg.swr_alloc_set_opts2(&ctx, &st, AVSampleFormat.AV_SAMPLE_FMT_FLT, Hz, &C->ch_layout, C->sample_fmt, C->sample_rate, 0, null), "Son illisible"); Ff.Ok(ffmpeg.swr_init(ctx), "Son illisible");
+        try { while (Suite()) Verser(ctx, Fr->extended_data, Fr->nb_samples); Verser(ctx, null, 0); return [.. sortie]; }
+        finally { ffmpeg.swr_free(&ctx); }
+        void Verser(SwrContext* s, byte** src, int n)
+        {
+            var t = new float[ffmpeg.swr_get_out_samples(s, n) * 2]; int k;
+            fixed (float* p = t) { byte* o = (byte*)p; k = Ff.Ok(ffmpeg.swr_convert(s, &o, t.Length / 2, src, n), "Son illisible"); }
+            sortie.AddRange(t.AsSpan(0, k * 2));
+        }
+    }
+}

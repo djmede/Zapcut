@@ -3,3 +3,7 @@ dist/
 smoke.txt
 moteur/
 moteur-src/
+natif/ffmpeg/
+natif/**/bin/
+natif/**/obj/
+natif/tests/ref/

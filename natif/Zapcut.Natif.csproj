@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <RootNamespace>Zapcut</RootNamespace>
+    <AssemblyName>ZapcutNatif</AssemblyName>
+    <Version>0.0.1</Version>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <PlatformTarget>x64</PlatformTarget>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationIcon>../desktop/icon.ico</ApplicationIcon>
+    <StartupObject>Zapcut.Programme</StartupObject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="FFmpeg.AutoGen" Version="9.0.1.1" />
+    <PackageReference Include="NAudio" Version="3.4.0" />
+    <PackageReference Include="OpenTK" Version="4.9.4" />
+    <PackageReference Include="SkiaSharp.Views.WPF" Version="4.159.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="ffmpeg/bin/*.dll;ffmpeg/bin/ffmpeg.exe" Link="ffmpeg/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="tests/energie.m4a" Link="energie.m4a" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
