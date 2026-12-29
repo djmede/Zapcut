@@ -16,8 +16,12 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: node node_modules/electron/install.js
+      - name: Moteur des sous-titres, compilé depuis le code officiel
+        run: npm run moteur
       - name: Essai complet
         run: npm test
+        env:
+          ZAPCUT_VOIX: '1'
       - run: npm run exe
       - name: Installer comme une personne, avec captures
         shell: pwsh

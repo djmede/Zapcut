@@ -1,5 +1,5 @@
 const { app, BrowserWindow, ipcMain, dialog, protocol, safeStorage, shell, session } = require('electron');
-const path = require('path'), fs = require('fs'), crypto = require('crypto'), { Readable } = require('stream');
+const path = require('path'), fs = require('fs'), crypto = require('crypto'), os = require('os'), cp = require('child_process'), { Readable } = require('stream');
 
 const SMOKE = process.argv.includes('--smoke-test'), UPTEST = process.argv.includes('--update-test');
 const ORIGIN = 'zapcut://app';
@@ -113,6 +113,56 @@ async function ask(prompt, images) {
   return out;
 }
 
+/* Sous-titres : l'IA (Whisper) tourne sur le PC. Le son ne part jamais sur internet ; seul le modèle est téléchargé, une fois, et vérifié par son empreinte. */
+const VOIX = Object.assign(Object.create(null), {
+  rapide: { nom: 'Rapide', mo: 60, f: 'ggml-base-q5_1.bin', sha: '422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898' },
+  precis: { nom: 'Précis', mo: 190, f: 'ggml-small-q5_1.bin', sha: 'ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb' },
+  max: { nom: 'Très précis', mo: 574, f: 'ggml-large-v3-turbo-q5_0.bin', sha: '394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2' } });
+const LANGUES = new Set(['auto', 'fr', 'en', 'es', 'de', 'it', 'pt', 'nl', 'pl', 'ar', 'tr', 'ru', 'ja', 'ko', 'zh']);
+const voixDir = () => path.join(app.getPath('userData'), 'voix'), voixFile = m => path.join(voixDir(), m.f), getVoix = id => { const m = VOIX[id]; if (!m) throw Error('Modèle inconnu.'); return m; };
+const moteur = () => path.join(app.isPackaged ? process.resourcesPath : path.join(__dirname, '..'), 'moteur', process.platform === 'win32' ? 'whisper-cli.exe' : 'whisper-cli');
+let travail = null;
+const avance = o => { if (win && !win.isDestroyed()) win.webContents.send('voix', o); };
+const voixEtat = () => ({ moteur: fs.existsSync(moteur()), modeles: Object.entries(VOIX).map(([id, m]) => ({ id, nom: m.nom, mo: m.mo, pret: fs.existsSync(voixFile(m)) })) });
+async function seul(f) { if (travail) throw Error('Un travail est déjà en cours.'); travail = { stop: false, fin: null }; const t = travail; try { return await f(t); } catch (e) { if (t.stop) throw Error('Annulé'); throw e; } finally { travail = null; } }
+const voixGet = id => seul(async t => {
+  const m = getVoix(id), but = voixFile(m), part = but + '.part', ctl = new AbortController(); t.fin = () => ctl.abort();
+  if (fs.existsSync(but)) return true;
+  fs.mkdirSync(voixDir(), { recursive: true });
+  let r; try { r = await fetch('https://huggingface.co/ggerganov/whisper.cpp/resolve/main/' + m.f, { signal: ctl.signal, credentials: 'omit' }); } catch { throw Error("Impossible de télécharger l'IA. Vérifie ta connexion internet."); }
+  if (!r.ok || (r.url && !/^https:\/\/([a-z0-9.-]+\.)?(huggingface\.co|hf\.co)\//.test(r.url))) throw Error("Le téléchargement de l'IA a été refusé. Réessaie plus tard.");
+  const h = crypto.createHash('sha256'), max = m.mo * 1.2e6, out = fs.createWriteStream(part), total = +r.headers.get('content-length') || m.mo * 1e6; let n = 0, vu = -1, casse = null; out.on('error', e => { casse = e; });
+  try {
+    for await (const b of r.body) { n += b.length; if (n > max) throw Error("Fichier inattendu, téléchargement arrêté."); h.update(b); if (casse) throw casse; if (!out.write(b)) await new Promise(k => { out.once('drain', k); out.once('error', k); }); const p = Math.min(99, Math.floor(n / total * 100)); if (p !== vu) avance({ etape: 'telecharge', pct: vu = p }); }
+    await new Promise((k, j) => out.end(e => (e || casse) ? j(e || casse) : k()));
+    if (h.digest('hex') !== m.sha) throw Error("Le fichier reçu n'est pas le bon, il a été supprimé. Réessaie.");
+    fs.renameSync(part, but); return true;
+  } catch (e) { out.destroy(); setTimeout(() => fs.rm(part, { force: true }, () => {}), 300); if (e?.code === 'ENOSPC') throw Error("Il n'y a plus assez de place sur le disque."); if (/inattendu|pas le bon/.test(e?.message)) throw e; throw Error('Le téléchargement a été coupé. Réessaie.'); }
+});
+function wav16(pcm) { const h = Buffer.alloc(44), n = pcm.length; h.write('RIFF', 0); h.writeUInt32LE(36 + n, 4); h.write('WAVEfmt ', 8); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(16000, 24); h.writeUInt32LE(32000, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(n, 40); return Buffer.concat([h, pcm]); }
+const voixRun = (id, langue, son) => seul(async t => {
+  const m = getVoix(id); if (!fs.existsSync(voixFile(m))) throw Error("Télécharge d'abord l'IA.");
+  if (!LANGUES.has(langue)) throw Error('Langue inconnue.');
+  if (!(son instanceof ArrayBuffer) || son.byteLength < 3200 || son.byteLength > 16000 * 2 * 3600 * 3) throw Error('Cette vidéo est trop longue pour les sous-titres (3 heures maximum).');
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'zapcut-voix-')), f = path.join(d, 'son.wav'), res = path.join(d, 'mots');
+  try {
+    fs.writeFileSync(f, wav16(Buffer.from(son)));
+    const fils = Math.max(1, Math.min(8, Math.ceil(os.cpus().length / 2)));
+    const code = await new Promise((k, j) => {
+      const p = cp.spawn(moteur(), ['-m', voixFile(m), '-f', f, '-l', langue, '-t', String(fils), '-ml', '1', '-sow', '-sns', '-oj', '-of', res, '-np', '-pp'], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+      t.fin = () => p.kill(); try { os.setPriority(p.pid, 10); } catch {}
+      let vu = -1; p.stderr.on('data', b => { for (const x of String(b).matchAll(/progress\s*=\s*(\d+)%/g)) if (+x[1] !== vu) avance({ etape: 'ecoute', pct: Math.min(100, vu = +x[1]) }); });
+      p.on('error', () => j(Error("Le moteur des sous-titres n'a pas démarré. Réinstalle Zapcut."))); p.on('exit', k);
+    });
+    if (t.stop) throw Error('Annulé');
+    if (code !== 0) throw Error(code === 3221225501 ? 'Ce processeur est trop ancien pour les sous-titres automatiques.' : "L'IA n'a pas pu lire le son. Essaie un modèle plus léger.");
+    const l = JSON.parse(fs.readFileSync(res + '.json', 'utf8')).transcription;
+    return (Array.isArray(l) ? l : []).slice(0, 60000).map(x => [+x.offsets?.from / 1000, +x.offsets?.to / 1000, String(x.text ?? '')]).filter(x => Number.isFinite(x[0]) && Number.isFinite(x[1]) && x[2]);
+  } finally { fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
+});
+const voixStop = () => { if (travail) { travail.stop = true; travail.fin?.(); } return true; };
+app.on('before-quit', voixStop);
+
 /* Bibliothèques d'effets : de simples fichiers de réglages (JSON), relus et bornés par la page. Jamais de code. */
 const MAXFX = 1024 * 1024, fxDir = () => path.join(app.getPath('userData'), 'effets'), fxFile = id => { if (typeof id !== 'string' || !/^[a-z0-9-]{1,40}$/.test(id) || id === 'zapcut') throw Error('Nom de bibliothèque refusé.'); return path.join(fxDir(), `x-${id}.json`); };
 const fxText = s => { s = String(s).replace(/^\uFEFF/, ''); if (s.length > MAXFX) throw Error('Cette bibliothèque est trop lourde (1 Mo maximum).'); return s; };
@@ -176,6 +226,12 @@ handle('fx:add', (id, s) => { const f = fxFile(id), t = fxText(s); if (JSON.pars
 handle('fx:remove', id => { fs.rmSync(fxFile(id), { force: true }); return true; });
 handle('fx:save', (s, id) => saveText(fxText(s), `${/^[a-z0-9-]{1,40}$/.test(id) ? id : 'effets'}.json`, [{ name: "Bibliothèque d'effets", extensions: ['json'] }]));
 handle('fx:model', async () => { const n = await saveText(fs.readFileSync(path.join(__dirname, '..', 'app', 'effets', 'modele.json'), 'utf8'), 'mes-premiers-effets.json', [{ name: "Bibliothèque d'effets", extensions: ['json'] }]); return n; });
+handle('voix:etat', voixEtat);
+handle('voix:get', voixGet);
+handle('voix:run', voixRun);
+handle('voix:stop', voixStop);
+handle('voix:remove', id => { fs.rmSync(voixFile(getVoix(id)), { force: true }); return voixEtat(); });
+handle('voix:srt', s => saveText(fxText(s), 'sous-titres.srt', [{ name: 'Sous-titres', extensions: ['srt'] }]));
 handle('project:auto', s => writeSafe(auto(), String(s)));
 handle('project:last', () => hydrate(readJSON(auto()), true));
 handle('project:save', async s => {
