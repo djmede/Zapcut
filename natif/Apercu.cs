@@ -37,12 +37,14 @@ sealed class LecteurPlan
 /// L'aperçu : l'image, la lecture et le son du montage en cours.
 sealed class Apercu : Border
 {
-    readonly Edition e; FrameworkElement ecran = null!; readonly Dictionary<double, LecteurPlan> couches = []; readonly Dictionary<string, SKImage> photos = []; Mixeur? mix; double depart; readonly Stopwatch montre = new(); WaveOut? sortie; SKImage? demo; double td = -1; SKSurface? toile; Cx? dessin; GRRecordingContext? carte; (int, int) taille;
+    readonly Edition montage; Edition e => Regarde ?? montage; double debut, fin; double Fin => Regarde != null ? fin : e.Duree;
+    /// Ce qu'on regarde avant de le poser, à la place du montage.
+    public Edition? Regarde { get; private set; } public Action? Quitte; FrameworkElement ecran = null!; readonly Dictionary<double, LecteurPlan> couches = []; readonly Dictionary<string, SKImage> photos = []; Mixeur? mix; double depart; readonly Stopwatch montre = new(); WaveOut? sortie; SKImage? demo; double td = -1; SKSurface? toile; Cx? dessin; GRRecordingContext? carte; (int, int) taille;
     public bool Joue { get; private set; } public bool EnBoucle; public Action? Avance, Etat; readonly List<double> ecarts = []; long avant; int neuves; public int Images { get; private set; }
 
     public Apercu(Edition e, bool cpu)
     {
-        this.e = e; Background = Ui.C("noir"); ClipToBounds = true;
+        montage = e; Background = Ui.C("noir"); ClipToBounds = true;
         if (cpu) Processeur();
         else
         {
@@ -57,10 +59,14 @@ sealed class Apercu : Border
     public void Fermer() { CompositionTarget.Rendering -= Battre; Pause(); Vider(); }
     public void Vider() { foreach (var c in couches.Values) c.Fermer(); couches.Clear(); foreach (var i in photos.Values) i.Dispose(); photos.Clear(); }
     /// Remet l'image d'accord avec le montage et le curseur.
-    public void Placer() { Suivre(true); ecran.InvalidateVisual(); }
+    public void Placer() { if (Regarde != null) Quitter(); else Montrer(); }
+    void Montrer() { Suivre(true); ecran.InvalidateVisual(); }
+    public void Regarder(Edition x, double de, double a) { Pause(); Regarde = x; (debut, fin) = (de, a); x.T = de; Lire(); }
+    public void Chercher(double t) { Pause(); e.T = Math.Clamp(t, 0, Math.Max(0, e.Duree - .001)); Montrer(); }
+    public void Quitter() { if (Regarde == null) return; Pause(); Regarde = null; Montrer(); Quitte?.Invoke(); }
     public void Lire()
     {
-        double d = e.Duree; if (d <= 0) return; Pause(); if (e.T >= d - .05) e.T = 0; Suivre(true); depart = e.T; Joue = true; avant = 0;
+        double d = Fin; if (d <= 0) return; Pause(); if (e.T >= d - .05) e.T = Regarde != null ? debut : 0; Suivre(true); depart = e.T; Joue = true; avant = 0;
         mix = new(e.P, e.T); try { sortie = new WaveOut { BufferMilliseconds = 40 }; sortie.Init(new Piste(mix, (long)Math.Round((d - e.T) * LecteurSon.Hz) * 2)); sortie.Play(); } catch (NAudio.MmException) { sortie?.Dispose(); sortie = null; /* pas de haut-parleur : l'image suit la montre */ }
         montre.Restart(); Etat?.Invoke();
     }
@@ -77,7 +83,7 @@ sealed class Apercu : Border
     }
     void Battre(object? _, EventArgs __)
     {
-        if (!Joue) return; double d = e.Duree;
+        if (!Joue) return; double d = Fin;
         /* Le son donne l'heure quand il y en a un : l'image le suit et ne se décale pas. */
         e.T = depart + (sortie != null ? sortie.GetPosition() / (double)(LecteurSon.Hz * 8) : montre.Elapsed.TotalSeconds);
         if (e.T >= d) { e.T = Math.Max(0, d - .001); Pause(); if (EnBoucle) { Lire(); return; } } Suivre(false); ecran.InvalidateVisual(); Avance?.Invoke();

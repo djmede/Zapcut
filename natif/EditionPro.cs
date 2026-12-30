@@ -6,14 +6,23 @@ namespace Zapcut;
 public sealed partial class Edition
 {
     static readonly string[] Libres = ["over", "aud", "fx", "text"]; (string k, string o)? reglages; public bool PeutColler => copie != null;
+    /// Une copie du montage, pour montrer un essai sans rien changer.
+    public Edition Doubler() { var p = new Projet { S = JsonSerializer.Deserialize<Montage>(Texte(S), Json.Options)!, Perso = P.Perso }; foreach (var (k, s) in P.Src) p.Src[k] = s; return new() { P = p, T = T }; }
+    /// L'instant de la coupe où un plan lâché ici se rangerait.
+    public double Coupe(double t) => S.Clips.Take(Rang(t)).Sum(c => c.Duree);
     int Rang(double t) { int i = 0; double s = 0; foreach (var c in S.Clips) { if (t < s + c.Duree / 2) break; s += c.Duree; i++; } return i; }
     void Decaler(double de, double d, object? sauf = null) { foreach (var k in Libres) foreach (var o in Liste(k)) if (o != sauf && Debut(o) >= de - .001) Placer(o, Math.Max(0, Debut(o) + d)); }
 
     /// Supprime l'élément et avance la suite : tout le montage pour un plan de V1, sinon seulement sa piste.
     public void Refermer()
     {
-        if (Choisi is not { } o) return; var k = Sel!.Value.k; double s = Debut(o), L = Long(o);
-        Agir(() => { Liste(k).Remove(o); Sel = null; if (k == "clip") Decaler(s + L, -L); else foreach (var x in Liste(k)) if ((x as Plan)?.N == (o as Plan)?.N && Debut(x!) >= s + L - .001) Placer(x!, Debut(x!) - L); });
+        List<(string k, object o)> l = Lot.Count > 0 ? DuLot() : Choisi is { } c ? [(Sel!.Value.k, c)] : []; if (l.Count == 0) return;
+        /* De la fin vers le début. S'il y a des plans, seuls leurs trous se referment, et le reste les suit : il reste calé sur l'image. */
+        Agir(() => { bool plans = l.Any(x => x.k == "clip"); foreach (var (k, o) in l.OrderBy(x => x.k == "clip").ThenByDescending(x => Debut(x.o)).ToList()) if (plans && k != "clip") Liste(k).Remove(o); else Fermer(k, o); Sel = null; });
+    }
+    void Fermer(string k, object o)
+    {
+        double s = Debut(o), L = Long(o); Liste(k).Remove(o); if (k == "clip") Decaler(s + L, -L); else foreach (var x in Liste(k)) if ((x as Plan)?.N == (o as Plan)?.N && Debut(x!) >= s + L - .001) Placer(x!, Debut(x!) - L);
     }
     /// Coupe tout ce qui passe sous le curseur, sur toutes les pistes.
     public bool CouperTout()

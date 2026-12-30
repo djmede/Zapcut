@@ -60,45 +60,48 @@ sealed partial class Fenetre
             foreach (var o in l)
             {
                 double L = Edition.Long(o), t = s; int rang = 0; if (r.genre == "clip") s += L; else { t = e.Debut(o); rang = fins.FindIndex(f => f <= t + .001); if (rang < 0) { rang = fins.Count; fins.Add(0); } fins[rang] = t + L; } var p = o as Plan; var cles = o is Posable { Kf.Count: > 0 } k ? string.Join(' ', k.Kf.Where(q => q.P <= L).Select(q => (q.P * zoom).ToString("F0", CultureInfo.InvariantCulture))) : "";
-                Bloc(vues, objets, r.genre!, o, new(Math.Round(t * zoom, 2), Math.Round(Math.Max(8, L * zoom), 2), y + 3 + rang * r.h, r.h - 4, p != null ? Nom(p.Src) + Vite(p) : r.genre == "fx" ? Catalogue.Fx[((Fx)o).Type].Nom : ((Titre)o).Text, e.Sel == (r.genre, Edition.IdDe(o)), p != null ? Affiche(p.Src) : null, cles, r.genre == "aud" ? -p!.In * zoom / p.Speed : 0, r.genre == "aud" ? e.P.Src[p!.Src].Duree * zoom / p.Speed : 0));
+                Bloc(vues, objets, r.genre!, o, new(Math.Round(t * zoom, 2), Math.Round(Math.Max(8, L * zoom), 2), y + 3 + rang * r.h, r.h - 4, p != null ? Nom(p.Src) + Vite(p) : r.genre == "fx" ? Catalogue.Fx[((Fx)o).Type].Nom : ((Titre)o).Text, e.EstChoisi(r.genre!, o), p != null ? Affiche(p.Src) : null, cles, r.genre == "aud" ? -p!.In * zoom / p.Speed : 0, r.genre == "aud" ? e.P.Src[p!.Src].Duree * zoom / p.Speed : 0));
             }
             double h = Math.Max(1, fins.Count) * r.h; ((Border)fonds.Children[i]).Height = ((Border)noms.Children[i]).Height = h + 1; foreach (ButtonBase b in ((DockPanel)((Border)noms.Children[i]).Child).Children.OfType<ButtonBase>()) ((ToggleButton)b).IsChecked = e.S.Piste(b.Uid); i++; y += h + 1;
         }
         var mus = objets.Children.OfType<ButtonBase>().FirstOrDefault(b => b.Tag is ("mus", _)); if (e.S.Music == "aucune") objets.Children.Remove(mus); else { if (mus == null) { mus = Ui.Btn("", () => Onglet("musique"), "Element"); mus.Tag = ("mus", (object)this); mus.Background = Genres["aud"].fond; mus.Foreground = Genres["aud"].encre; mus.FontSize = 12; mus.Height = 24; objets.Children.Add(mus); } var n = Musiques.First(m => m.k == e.S.Music).n; mus.Content = new TextBlock { Text = n }; Ui.Nom(mus, $"Musique : {n}"); mus.Width = Math.Max(0, D * zoom); Canvas.SetTop(mus, y - 26); }
         objets.Height = y; Ranger(vues); Tete();
     }
-    void TetePro() { iciPro.X = e.T * zoom; iciHaut.X = iciPro.X - defile.HorizontalOffset; if (apercu.Joue && (iciPro.X < defile.HorizontalOffset || iciPro.X > defile.HorizontalOffset + defile.ViewportWidth - 50)) defile.ScrollToHorizontalOffset(iciPro.X - 50); }
+    void TetePro() { iciPro.X = e.T * zoom; iciHaut.X = iciPro.X - defile.HorizontalOffset; if (apercu.Joue && apercu.Regarde == null && (iciPro.X < defile.HorizontalOffset || iciPro.X > defile.HorizontalOffset + defile.ViewportWidth - 50)) defile.ScrollToHorizontalOffset(iciPro.X - 50); }
     string? PisteSous(double y) { for (int i = 0; i < Rangees.Length; i++) { y -= ((Border)fonds.Children[i]).Height; if (y < 0) return Rangees[i].k; } return null; }
     void GestesPro()
     {
-        Edition.Geste? tire = null; ButtonBase? tenu = null; double x0 = 0, dernier = 0; bool vide = false; double Ici(MouseEventArgs a) => Ou(a, voies).X;
+        Edition.Geste? tire = null; ButtonBase? tenu = null; double x0 = 0, dernier = 0; bool vide = false; Point? coin = null; (string, double)[] deja0 = []; var cadre = new Border { BorderBrush = Ui.C("ink"), BorderThickness = new(1), Background = Ui.Hex("#22ffffff"), IsHitTestVisible = false, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Visibility = Visibility.Collapsed }; voies.Children.Add(cadre); double Ici(MouseEventArgs a) => Ou(a, voies).X;
         void Finir() { if (tire is not { } g) return; tire = null; if (tenu != null) { tenu.RenderTransform = Transform.Identity; Panel.SetZIndex(tenu, 0); } if (!g.Commence) return; e.Deposer(g, Math.Max(0, dernier / zoom)); Tout(); }
         voies.PreviewMouseLeftButtonDown += (_, a) =>
         {
-            a.Handled = true; Focus(); vide = false; if (Sous(a.OriginalSource, voies) is not { } s) { vide = true; voies.CaptureMouse(); return; } if (s.k == "mus") { Onglet("musique"); return; }
-            bool deja = e.Choisi == s.o; e.Choisir(s.k, s.o); phraseOuverte = false; apercu.Pause(); x0 = dernier = Ici(a); double x = x0 - Canvas.GetLeft(s.b), bord = Bord(s.b.Width); tire = e.Saisir(x >= s.b.Width - bord ? 'r' : x <= bord ? 'l' : 'm'); tenu = s.b; voies.CaptureMouse(); if (!deja) Montrer();
+            a.Handled = true; Focus(); vide = false; if (Sous(a.OriginalSource, voies) is not { } s) { vide = true; coin = Ou(a, voies); deja0 = !Ctrl() ? [] : e.Lot.Count > 0 ? [.. e.Lot] : e.Sel is { } u ? [u] : []; voies.CaptureMouse(); return; } if (s.k == "mus") { Onglet("musique"); return; }
+            coin = null; if (Ctrl()) { phraseOuverte = false; apercu.Pause(); e.Cocher(s.k, s.o); Montrer(); return; } bool deja = e.Choisi == s.o && e.Lot.Count == 0; e.Choisir(s.k, s.o); phraseOuverte = false; apercu.Pause(); x0 = dernier = Ici(a); double x = x0 - Canvas.GetLeft(s.b), bord = Bord(s.b.Width); tire = e.Saisir(x >= s.b.Width - bord ? 'r' : x <= bord ? 'l' : 'm'); tenu = s.b; voies.CaptureMouse(); if (!deja) Montrer();
         };
         voies.MouseMove += (_, a) =>
         {
-            if (tire is not { } g) return; double x = Ici(a), dx = x - x0; if (!g.Commence && Math.Abs(dx) < 4) return; dernier = x; e.Tirer(g, dx / zoom, PisteSous(Ou(a, voies).Y), zoom);
+            if (coin is { } c0 && Ou(a, voies) is var p && ((p - c0).Length >= 5 || !vide)) { Entourer(c0, p); return; } if (tire is not { } g) return; double x = Ici(a), dx = x - x0; if (!g.Commence && Math.Abs(dx) < 4) return; dernier = x; e.Tirer(g, dx / zoom, PisteSous(Ou(a, voies).Y), zoom);
             if (g is { K: "clip", M: 'm' }) { tenu!.RenderTransform = new TranslateTransform(dx, -4); Panel.SetZIndex(tenu, 3); return; } Bande(); apercu.Placer(); Outils();
         };
-        voies.MouseLeftButtonUp += (_, a) => { Finir(); bool rien = vide; voies.ReleaseMouseCapture(); if (rien) { e.Sel = null; Aller(Math.Max(0, Ici(a) / zoom)); Tout(); } }; voies.LostMouseCapture += (_, _) => { Finir(); vide = false; };
-        voies.Drop += (_, a) => { if (a.Data.GetData("zapcut") is not string k) return; a.Handled = true; Lacher(k, a.GetPosition(voies)); };
+        /* Un rectangle tiré depuis un endroit vide choisit tout ce qu'il touche. Avec Ctrl, il s'ajoute au choix. */
+        void Entourer(Point c0, Point p)
+        {
+            vide = false; var z = new Rect(c0, new Point(Math.Max(0, p.X), Math.Clamp(p.Y, 0, objets.Height))); cadre.Margin = new(z.X, z.Y, 0, 0); cadre.Width = z.Width; cadre.Height = z.Height; cadre.Visibility = Visibility.Visible;
+            var l = elements.Where(x => z.IntersectsWith(new(x.Value.v.X, x.Value.v.Y, x.Value.v.L, x.Value.v.H))).Select(x => x.Key).Concat(deja0).Distinct().ToList(); if (l.Count == (e.Lot.Count > 0 ? e.Lot.Count : e.Sel == null ? 0 : 1) && l.All(x => e.Lot.Contains(x) || e.Sel == x)) return; e.Choisir(l); Bande();
+        }
+        voies.MouseLeftButtonUp += (_, a) => { Finir(); bool tour = coin != null && !vide; coin = null; cadre.Visibility = Visibility.Collapsed; if (tour) { phraseOuverte = false; voies.ReleaseMouseCapture(); Montrer(); return; } bool rien = vide; voies.ReleaseMouseCapture(); if (rien) { e.Sel = null; Aller(Math.Max(0, Ici(a) / zoom)); Tout(); } }; voies.LostMouseCapture += (_, _) => { Finir(); vide = false; coin = null; cadre.Visibility = Visibility.Collapsed; };
         bool cherche = false; void Suivre(MouseEventArgs a) => Aller((Ou(a, temps).X + defile.HorizontalOffset) / zoom); temps.MouseLeftButtonDown += (_, a) => { Focus(); cherche = true; temps.CaptureMouse(); Suivre(a); }; temps.MouseMove += (_, a) => { if (cherche) Suivre(a); }; temps.MouseLeftButtonUp += (_, _) => temps.ReleaseMouseCapture(); temps.LostMouseCapture += (_, _) => { if (cherche) { cherche = false; Panneau(); } };
         atelier.PreviewMouseWheel += (_, a) => { if (Keyboard.Modifiers == ModifierKeys.Control) Zoomer(zoom * (a.Delta > 0 ? 1.2 : 1 / 1.2)); else if (Keyboard.Modifiers == ModifierKeys.Shift) defile.ScrollToHorizontalOffset(defile.HorizontalOffset - a.Delta); else return; a.Handled = true; };
     }
     /// Un élément vient d'être choisi : ses réglages s'ouvrent, le curseur ne bouge pas.
     void Montrer() { (Trois ? inspecteur : corps).ScrollToTop(); Tout(); }
-    /// Un média de la bibliothèque lâché sur une piste.
-    internal void Lacher(string k, Point p) { if (!e.P.Src.TryGetValue(k, out var s) || PisteSous(p.Y) is not { } l) return; double t = e.Accrocher(Math.Max(0, p.X / zoom), null, zoom); phraseOuverte = false; Agir(() => e.Poser(k, s.Genre == "audio" ? l == "A2" ? "A2" : "A1" : l[0] == 'V' ? l : "V2", t)); }
     /// La largeur de la poignée : toujours un milieu pour déplacer, même sur un petit élément.
     static double Bord(double largeur) => Math.Min(9, largeur / 4);
 
     IEnumerable<UIElement> Reglages()
     {
         yield return Ui.H("Projet", haut: false); yield return Ui.P("Choisis un élément de la timeline pour le régler, ou fais un clic droit dessus pour voir tout ce que tu peux lui faire."); yield return Etiquette("Qualité de l'export", Qualite()); yield return Ui.H("Raccourcis"); var g = new Grid(); g.ColumnDefinitions.Add(new() { Width = GridLength.Auto }); g.ColumnDefinitions.Add(new());
-        foreach (var (a, b) in new[] { ("Espace", "lecture"), ("S", "couper"), ("Maj S", "couper toutes les pistes"), ("Q / W", "enlever avant / après"), ("Suppr", "effacer"), ("Maj Suppr", "effacer et refermer"), ("G", "arrêt sur image"), ("T", "texte"), ("M", "repère"), ("Ctrl C / V / X", "copier, coller, couper"), ("Ctrl D", "dupliquer"), ("Ctrl Z / Y", "annuler, rétablir"), ("← →", "une image"), ("Maj ← →", "une seconde"), ("↑ ↓", "coupe d'avant, d'après"), ("Ctrl ← →", "décaler d'une image"), ("+ / −", "zoom"), ("N", "aimant"), ("F", "plein écran") })
+        foreach (var (a, b) in new[] { ("Espace", "lecture"), ("S", "couper"), ("Maj S", "couper toutes les pistes"), ("Q / W", "enlever avant / après"), ("Ctrl clic", "choisir plusieurs éléments"), ("Ctrl A", "tout choisir"), ("Suppr", "effacer"), ("Maj Suppr", "effacer et refermer"), ("G", "arrêt sur image"), ("T", "texte"), ("M", "repère"), ("Ctrl C / V / X", "copier, coller, couper"), ("Ctrl D", "dupliquer"), ("Ctrl Z / Y", "annuler, rétablir"), ("← →", "une image"), ("Maj ← →", "une seconde"), ("↑ ↓", "coupe d'avant, d'après"), ("Ctrl ← →", "décaler d'une image"), ("+ / −", "zoom"), ("N", "aimant"), ("F", "plein écran") })
         { int i = g.RowDefinitions.Count; g.RowDefinitions.Add(new()); var x = new TextBlock { Text = a, FontSize = 12.5, FontWeight = FontWeights.Medium, Margin = new(0, 0, 12, 6) }; var y = new TextBlock { Text = b, FontSize = 12.5, Foreground = Ui.C("dim"), TextWrapping = TextWrapping.Wrap }; Grid.SetRow(x, i); Grid.SetRow(y, i); Grid.SetColumn(y, 1); g.Children.Add(x); g.Children.Add(y); } yield return g;
     }
 

@@ -28,6 +28,8 @@ Sur PC, avec Node et le SDK .NET 10 : `npm ci`, `npm run moteur` (il faut cmake 
 - Clic droit sur la timeline : couper, copier, coller, dupliquer, couper le son, vitesse, arrêt sur image, changer de piste, transitions, repères…
 - Table des couleurs : lumière, contraste, saturation et flou, copiés sur tous les plans d'un clic ; lecture en boucle, plein écran avec les outils
 - Table de mixage : volume, niveau, graves, aigus, côté, piste seule et voix claire pour chaque piste ; musique qui baisse quand on parle
+- Aperçu d'un média, d'un effet ou d'un texte avant de le poser (mode Pro)
+- Sélection de plusieurs éléments, avec Ctrl ou un rectangle à la souris, pour les supprimer d'un coup
 - Coupe des silences en un clic
 - Lumière, contraste, saturation, flou, fondus
 - Couper, ralentir, accélérer, déplacer et dupliquer des plans (vidéos et photos)
@@ -36,7 +38,7 @@ Sur PC, avec Node et le SDK .NET 10 : `npm ci`, `npm run moteur` (il faut cmake 
 - Vidéos d'effets sur fond noir ou blanc, rendu transparent
 - Transitions entre les plans, rotation, miroir
 - Texte animé, musique intégrée ou fichier audio, styles de couleur
-- Montage automatique sans IA : garde les passages qui bougent le plus et coupe en rythme
+- Montage automatique sans IA : écoute et regarde tes vidéos, enlève les silences quand quelqu'un parle, sinon garde les passages qui bougent, et ne pose un effet que sur un moment fort. Ton ordre, tes coupes, tes textes, tes effets et ta musique restent
 - Montage par phrase, sans IA ou avec l'IA de l'utilisateur
 - Export en 720p ou 1080p, en MP4
 - Version Windows : projets enregistrés et reprise automatique du dernier montage
@@ -52,6 +54,7 @@ L'application ne fournit pas d'IA : chaque utilisateur apporte la sienne.
 - Les effets sont dessinés par le code, pas générés par IA (pas de décor remplacé ni d'objet ajouté)
 - Export en 1080p maximum ; sa durée dépend du PC et des effets
 - Les sous-titres se trompent sur les prénoms, l'argot et quand il y a du bruit ; la coupe des silences demande une voix claire
+- Le montage automatique mesure le mouvement et le son : il ne comprend pas ce qui se passe à l'image ni ce qui est dit, et ne cale pas les coupes sur ta musique
 
 ## À faire
 

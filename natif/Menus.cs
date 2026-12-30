@@ -50,6 +50,7 @@ sealed partial class Fenetre
         if (o is Titre q && !mots) { yield return Suite("Style", Styles.Select(x => M(x.n, () => Agir(() => q.Style = x.k), coche: q.Style == x.k)), DTexte); yield return Suite("Couleur", Teintes.Select(x => M(x.n, () => Agir(() => q.Color = x.k), coche: q.Color == x.k)), DGoutte); yield return Sep; }
         foreach (var x in MenuCopie(t)) yield return x;
     }
+    IEnumerable<MenuItem?> MenuLot() => [M($"Supprimer les {e.Lot.Count} éléments", () => Faire(e.Supprimer), "Suppr", DPoubelle), M("Supprimer et refermer les trous", () => Faire(e.Refermer), "Maj Suppr", DRefermer), Sep, M("Ne plus rien choisir", () => { e.Sel = null; Tout(); }, "Échap")];
     IEnumerable<MenuItem> LesTransitions(Action<string> f) => new[] { ("Aucune", ""), ("Fondu", "fondu"), ("Flash", "flash"), ("Glitch", "glitch"), ("Zoom", "zoom") }.Select(x => M(x.Item1, () => Faire(() => f(x.Item2))));
     IEnumerable<MenuItem?> MenuCopie(double t)
     {
@@ -61,7 +62,7 @@ sealed partial class Fenetre
     IEnumerable<MenuItem?> MenuVide(double t) =>
     [
         M("Coller ici", () => En(t, () => Faire(e.Coller)), "Ctrl V", DCopier, e.PeutColler), M("Écrire un texte ici", () => En(t, () => NouveauTexte("impact")), "T", DTexte, e.Duree > 0), M("Ajouter des fichiers", async () => await Ajouter(Demander(Medias.Filtre, true)), "Ctrl I", DImport), Sep,
-        M("Couper toutes les pistes ici", () => En(t, CouperTout), "Maj S", DCiseaux, e.Duree > 0), M("Arrêt sur image ici", () => En(t, async () => await Geler()), "G", DGel, e.Duree > 0), MRepere(t), Sep, M("Tout voir", ToutVoir, "", DTout, pro)
+        M("Couper toutes les pistes ici", () => En(t, CouperTout), "Maj S", DCiseaux, e.Duree > 0), M("Arrêt sur image ici", () => En(t, async () => await Geler()), "G", DGel, e.Duree > 0), MRepere(t), Sep, M("Tout choisir", () => Faire(e.ToutChoisir), "Ctrl A", "", e.Duree > 0), M("Tout voir", ToutVoir, "", DTout, pro)
     ];
     MenuItem MRepere(double t) { double pres = 6 / PxS; bool la = e.Reperes.Any(m => Math.Abs(m - t) <= pres); return M(la ? "Enlever ce repère" : "Poser un repère ici", () => Faire(() => e.Marquer(t, pres)), "M", DDrapeau); }
     /// Le nom d'une piste, en mode Pro.
@@ -79,8 +80,8 @@ sealed partial class Fenetre
         M("Mes projets", Accueil, "", DMaison), M("Nouveau projet", () => Nouveau(""), "Ctrl N", DPlus), M("Ouvrir un projet", ChoisirProjet, "Ctrl O", DDossier), M("Enregistrer le projet", EnregistrerProjet, "Ctrl S"), Sep,
         M("Ajouter des fichiers", async () => await Ajouter(Demander(Medias.Filtre, true)), "Ctrl I", DImport), Sep, M("Exporter la vidéo", async () => await Exporter(), "Ctrl E", "", e.Duree > 0), M("Enregistrer l'image affichée", EnregistrerImage, "", "", e.Duree > 0), Sep, M("Réglages", OuvrirReglages)
     ];
-    IEnumerable<MenuItem?> MenuEdition() => [M("Annuler", () => Sauter(e.Annuler), "Ctrl Z", "", e.PeutAnnuler), M("Rétablir", () => Sauter(e.Retablir), "Ctrl Y", "", e.PeutRefaire), Sep, .. MenuCopie(e.T), Sep, M("Tout effacer", ToutEffacer, "", "", e.Duree > 0)];
-    IEnumerable<MenuItem?> MenuChoix() => e.Choisi is { } o ? MenuElement(e.Sel!.Value.k, o, e.T) : [M("Choisis d'abord un élément de la timeline", () => { }, si: false)];
+    IEnumerable<MenuItem?> MenuEdition() => [M("Annuler", () => Sauter(e.Annuler), "Ctrl Z", "", e.PeutAnnuler), M("Rétablir", () => Sauter(e.Retablir), "Ctrl Y", "", e.PeutRefaire), Sep, .. e.Lot.Count > 0 ? MenuLot() : MenuCopie(e.T), Sep, M("Tout choisir", () => Faire(e.ToutChoisir), "Ctrl A", "", e.Duree > 0), M("Tout effacer", ToutEffacer, "", "", e.Duree > 0)];
+    IEnumerable<MenuItem?> MenuChoix() => e.Lot.Count > 0 ? MenuLot() : e.Choisi is { } o ? MenuElement(e.Sel!.Value.k, o, e.T) : [M("Choisis d'abord un élément de la timeline", () => { }, si: false)];
     IEnumerable<MenuItem?> MenuOutils()
     {
         bool la = e.S.Clips.Count > 0 && travail == ""; return [M("Montage automatique", async () => await Automatique(), "", DBaguette, la), M("Couper les silences", async () => await CouperSilences(), "", DOnde, la), M("Sous-titres automatiques", () => Onglet("texte"), "", DTexte), Sep,
@@ -94,8 +95,8 @@ sealed partial class Fenetre
     static readonly string[] NomsMenus = ["Fichier", "Édition", "Élément", "Outils", "Affichage"]; IEnumerable<MenuItem?> LeMenu(string n) => n switch { "Fichier" => MenuFichier(), "Édition" => MenuEdition(), "Élément" => MenuChoix(), "Outils" => MenuOutils(), _ => MenuAffichage() };
 
     /* ---------- ce que font les menus ---------- */
-    void CopierChoix() { if (e.Copier()) Dire("Copié"); }
-    void CouperCopier() { if (e.Copier()) Faire(e.Supprimer); }
+    void CopierChoix() { if (e.Copier()) Dire("Copié"); else if (e.Lot.Count > 0) Dire("Copie un seul élément à la fois"); }
+    void CouperCopier() { if (e.Copier()) Faire(e.Supprimer); else if (e.Lot.Count > 0) Dire("Coupe un seul élément à la fois"); }
     void CouperTout() => Agir(() => { if (!e.CouperTout()) Dire("Place le curseur au milieu d'un élément"); });
     void ToutVoir() { zoom = 0; Bande(); Defile.ScrollToLeftEnd(); }
     void Repere() => Faire(() => Dire(e.Marquer(e.T) ? "Repère posé" : "Repère enlevé"));
@@ -105,9 +106,9 @@ sealed partial class Fenetre
     void GarderEffet(Fx o) { try { var m = Bibliotheques.Garder(e.S, o); Panneau(); Dire(m); } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { Dire(x.Message); } }
     /// Décale l'élément choisi d'une image.
     void Pousser(int n) { if (e.Choisi is { } o && e.Sel!.Value.k != "clip") Agir(() => Edition.Placer(o, Math.Max(0, e.Debut(o) + n / 30.0))); }
-    void NouveauTexte(string style)
+    void NouveauTexte(string style, double? quand = null)
     {
-        if (e.Duree <= 0) { Dire("Ajoute d'abord une vidéo"); return; } phraseOuverte = false; Agir(() => { e.Appliquer([System.Text.Json.JsonSerializer.SerializeToElement(new { op = "text", text = "Ton texte", t = e.T, style })]); e.Choisir("text", e.S.Texts[^1]); e.T = Math.Min(e.Duree - .01, e.T + .5); });
+        if (e.Duree <= 0) { Dire("Ajoute d'abord une vidéo"); return; } phraseOuverte = false; Agir(() => { e.Appliquer([System.Text.Json.JsonSerializer.SerializeToElement(new { op = "text", text = "Ton texte", t = quand ?? e.T, style })]); e.Choisir("text", e.S.Texts[^1]); e.T = Math.Min(e.Duree - .01, (quand ?? e.T) + .5); });
         Dispatcher.BeginInvoke(() => { if (((StackPanel)(Trois ? inspecteur : corps).Content).Children.OfType<TextBox>().FirstOrDefault() is { } x) { x.Focus(); x.SelectAll(); } }, System.Windows.Threading.DispatcherPriority.Input);
     }
     internal async Task Geler()
@@ -140,7 +141,7 @@ sealed partial class Fenetre
         ou.MouseRightButtonUp += (_, a) =>
         {
             a.Handled = true; if (ou.IsMouseCaptured) return; double t = Math.Clamp(temps(Ou(a, ou)), 0, Math.Max(0, e.Duree)); if (Sous(a.OriginalSource, ou) is not { } s) { e.Sel = null; Tout(); OuvrirMenu(MenuVide(t)); return; }
-            if (s.k == "mus") { OuvrirMenu(MenuMusique()); return; } if (e.Choisi != s.o) { e.Choisir(s.k, s.o); phraseOuverte = false; Montrer(); } OuvrirMenu(MenuElement(s.k, s.o, t));
+            if (s.k == "mus") { OuvrirMenu(MenuMusique()); return; } if (e.Lot.Count > 0 && e.EstChoisi(s.k, s.o)) { OuvrirMenu(MenuLot()); return; } if (e.Choisi != s.o) { e.Choisir(s.k, s.o); phraseOuverte = false; Montrer(); } OuvrirMenu(MenuElement(s.k, s.o, t));
         };
     }
 }

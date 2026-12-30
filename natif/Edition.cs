@@ -10,7 +10,7 @@ namespace Zapcut;
 /// Mêmes règles que « actions communes » de app/index.html, comparées par tests/actions.mjs.
 public sealed partial class Edition
 {
-    public Projet P = new(); public Montage S => P.S; public double T; public (string k, double id)? Sel; readonly List<string> passe = [], futur = []; (string k, string o, Source? s)? copie;
+    public Projet P = new(); public Montage S => P.S; public double T; (string k, double id)? sel; public (string k, double id)? Sel { get => sel; set { sel = value; Lot.Clear(); } } /* Tout ce qui est choisi quand il y a plusieurs éléments, Sel compris. Choisir un seul élément le vide. */ public readonly HashSet<(string k, double id)> Lot = []; readonly List<string> passe = [], futur = []; (string k, string o, Source? s)? copie;
     public bool PeutAnnuler => passe.Count > 0; public bool PeutRefaire => futur.Count > 0; public double Duree => S.Duree;
     /// La personne a choisi le format : le premier fichier ne le change plus.
     public bool FormatChoisi;
@@ -74,8 +74,14 @@ public sealed partial class Edition
         return false;
     }
     List<Plan> Plage(double a, double b) { Couper(a); Couper(b); double s = 0; return [.. S.Clips.Where(c => { double m = s + c.Duree / 2; s += c.Duree; return m > a && m < b; })]; }
-    public void Supprimer() { if (Choisi is { } o) Agir(() => { Liste(Sel!.Value.k).Remove(o); Sel = null; }); }
-    public bool Copier() { if (Choisi is not { } o) return false; copie = (Sel!.Value.k, Texte(o), o is Plan p ? P.Src.GetValueOrDefault(p.Src) : null); return true; }
+    public bool EstChoisi(string k, object o) => sel == (k, IdDe(o)) || Lot.Contains((k, IdDe(o)));
+    /// Ajoute un élément au choix, ou l'enlève s'il y est déjà.
+    public void Cocher(string k, object o) { if (Lot.Count == 0 && sel is { } s) Lot.Add(s); var c = (k, IdDe(o)); if (!Lot.Remove(c)) Lot.Add(c); Choisir([.. Lot]); }
+    public void Choisir(IReadOnlyList<(string k, double id)> l) { Sel = l.Count > 0 ? l[^1] : null; if (l.Count > 1) Lot.UnionWith(l); }
+    public void ToutChoisir() => Choisir([.. Genres.SelectMany(k => Liste(k).Cast<object>().Select(o => (k, IdDe(o))))]);
+    List<(string k, object o)> DuLot() => [.. Lot.Select(c => (c.k, o: Liste(c.k).Cast<object>().FirstOrDefault(o => IdDe(o) == c.id))).Where(x => x.o != null).Select(x => (x.k, x.o!))];
+    public void Supprimer() { if (Lot.Count > 0) { var l = DuLot(); Agir(() => { foreach (var (k, x) in l) Liste(k).Remove(x); Sel = null; }); return; } if (Choisi is { } o) Agir(() => { Liste(Sel!.Value.k).Remove(o); Sel = null; }); }
+    public bool Copier() { if (Lot.Count > 0) return false; if (Choisi is not { } o) return false; copie = (Sel!.Value.k, Texte(o), o is Plan p ? P.Src.GetValueOrDefault(p.Src) : null); return true; }
     public void Coller()
     {
         if (copie is not { } c) return; var n = JsonSerializer.Deserialize(c.o, c.k switch { "fx" => typeof(Fx), "text" => typeof(Titre), _ => typeof(Plan) }, Json.Options)!; if (n is Fx f) f.Id = Id(); else ((Posable)n).Id = Id(); if (n is Plan p) { if (c.s is not { } s) return; p.Src = P.Src.FirstOrDefault(x => x.Value == s).Key ?? NouvelleSource(s); } /* « s1 » est une autre vidéo dans un autre projet */
@@ -161,12 +167,14 @@ public sealed partial class Edition
         var avant = Texte(S); var (n, tot) = Trous(voix); if (n == 0) { return voix.Values.All(v => v == null) ? "Je n'entends pas de voix dans cette vidéo" : "Aucun silence à couper"; } Garder(avant);
         return $"{n} silence{(n > 1 ? "s enlevés" : " enlevé")}, {Fr(tot)} s gagnées{(S.Texts.Any(x => x.Mots != null) ? ". Refais les sous-titres pour qu'ils restent calés" : "")}";
     }
-    (int n, double tot) Trous(IReadOnlyDictionary<string, List<(double a, double b)>?> voix)
+    (int n, double tot) Trous(IReadOnlyDictionary<string, List<(double a, double b)>?> voix) => Trous(c => voix.GetValueOrDefault(c.Src));
+    /// Ne garde de chaque plan que les passages donnés, en secondes dans la source, et décale le reste. null : le plan reste entier.
+    (int n, double tot) Trous(Func<Plan, List<(double a, double b)>?> passages)
     {
         var trous = new List<(double s, double l)>(); var clips = new List<Plan>(); double s = 0;
         foreach (var c in S.Clips)
         {
-            double L = c.Duree, de = c.In; var garde = voix.GetValueOrDefault(c.Src)?.Select(v => (a: Math.Max(v.a, c.In), b: Math.Min(v.b, c.Out))).Where(v => v.b - v.a > .12).ToList(); if (garde is not { Count: > 0 }) { clips.Add(c); s += L; continue; }
+            double L = c.Duree, de = c.In; var garde = passages(c)?.Select(v => (a: Math.Max(v.a, c.In), b: Math.Min(v.b, c.Out))).Where(v => v.b - v.a > .12).ToList(); if (garde is not { Count: > 0 }) { clips.Add(c); s += L; continue; }
             foreach (var (a, b) in garde)
             {
                 if (a > de + .01) trous.Add((s + (de - c.In) / c.Speed, (a - de) / c.Speed)); de = b; var n = Copie(c); n.In = a; n.Out = b; n.Fi = n.Fo = 0; double x0 = (a - c.In) / c.Speed, x1 = (b - c.In) / c.Speed;
@@ -252,29 +260,7 @@ public sealed partial class Edition
         return A;
     }
 
-    /* ---------- montage automatique ---------- */
     public List<string> Utilises => [.. S.Clips.Select(c => c.Src).Distinct()];
-    /// Une demande sans IA : ses actions, ou un montage complet de la durée voulue. « vus » : l'agitation de chaque source, instant par instant.
+    /// Une demande de montage complet, que MontageAuto traite, et non une suite de petites actions.
     public static bool Complet(string q) => q == "" || Regex.IsMatch(Plat(q), "montage|de a a z|automatique|tout seul|spectaculaire");
-    public List<JsonElement> SansIA(string q, IReadOnlyDictionary<string, List<(double t, double v)>> vus)
-    { if (!Complet(q)) return Comprendre(q); var m = Regex.Match(Plat(q), @"([0-9]+)\s*(s|min)"); return [.. Auto(m.Success ? Nb(m.Groups[1].Value) * (m.Groups[2].Value == "min" ? 60 : 1) : 15, vus), .. Comprendre(q).Where(a => a.Champ("op").Texte() is "look" or "music" or "ratio")]; }
-    /// Garde les passages qui bougent le plus, coupe sur le rythme, pose les effets.
-    List<JsonElement> Auto(double cible, IReadOnlyDictionary<string, List<(double t, double v)>> vus)
-    {
-        var ks = Utilises; const double b = 60 / 126.0; cible = Math.Min(cible, Math.Max(3, ks.Sum(k => P.Src[k].Duree) * .9)); double L = Math.Min(b * 4, Math.Max(b * 2, cible / Math.Max(4, ks.Count))), sum = 0; var tous = new List<(string k, double de, double l, double v)>(); var pris = new List<(string k, double de, double l, double v)>();
-        foreach (var k in ks)
-        {
-            var o = P.Src[k]; double l = Math.Min(L, o.Duree); if (o.Genre == "image") { tous.Add((k, 0, L, 15)); continue; }
-            for (double i = 0; i + l <= o.Duree + .01; i += Math.Max(l / 2, o.Duree / 200)) { var p = vus[k].Where(q => q.t >= i && q.t < i + l).ToList(); if (p.Count == 0) p = [vus[k].MinBy(q => Math.Abs(q.t - i - l / 2))]; tous.Add((k, Math.Min(i, o.Duree - l), l, p.Sum(q => q.v) / p.Count)); }
-        }
-        tous = [.. tous.OrderByDescending(c => c.v)]; void Aj((string k, double de, double l, double v) c) { if (pris.Any(p => p.k == c.k && Math.Abs(p.de - c.de) < c.l - .02)) return; pris.Add(c); sum += c.l; }
-        foreach (var k in ks) if (sum < cible && tous.FindIndex(q => q.k == k) is >= 0 and var i) Aj(tous[i]); foreach (var c in tous) if (sum + c.l <= cible + .2) Aj(c);
-        var mieux = pris.MaxBy(c => c.v); pris = [.. pris.OrderBy(c => ks.IndexOf(c.k)).ThenBy(c => c.de)]; var clips = new List<object>(); var fx = new List<JsonElement>(); double t = 0; void Fx(string type, double t, double? d = null, double? power = null, double? y = null) => fx.Add(Acte(new { op = "fx", type, t, d, power, y }));
-        for (int i = 0; i < pris.Count; i++)
-        {
-            var c = pris[i]; bool fort = c == mieux; double sp = fort && P.Src[c.k].Genre != "image" ? .5 : 1; if (i > 0) Fx(new[] { "flash", "secousse", "glitch", "flash" }[i % 4], t, i % 4 == 2 ? .35 : null, .8);
-            if (fort) { Fx("zoom", t, c.l / sp, .7); Fx("choc", t + c.l / sp * .5, y: .6); } else if (i % 3 == 1) Fx("zoom", t, c.l, .4); clips.Add(new { src = c.k, @in = c.de, @out = c.de + c.l, speed = sp }); t += c.l / sp;
-        }
-        Fx("fondu", t - .5, 1); return [Acte(new { op = "montage", clips }), Acte(new { op = "music", music = "energie" }), Acte(new { op = "look", look = "cinema" }), .. fx];
-    }
 }

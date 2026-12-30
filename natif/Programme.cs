@@ -14,7 +14,7 @@ public static class Programme
     {
         Console.OutputEncoding = System.Text.Encoding.UTF8; Ff.Init();
         if (a is ["--essai-son", var rs]) { Sons(rs); return ko > 0 ? 1 : 0; }
-        if (a is ["--essai-actions", var ra]) { Catalogue.Base(); Actions(ra); return ko > 0 ? 1 : 0; }
+        if (a is ["--essai-actions", var ra]) { Catalogue.Base(); Actions(ra); Automatique(ra); Lot(); return ko > 0 ? 1 : 0; }
         /* Les mêmes essais, par morceaux à lancer en même temps. */
         if (a is ["--essai-projets", var rp, var vp]) { Donnees(rp, vp); return ko > 0 ? 1 : 0; } if (a is ["--essai-images", var ri, var ou]) { Images(ri, ou == "carte"); return ko > 0 ? 1 : 0; } if (a is ["--essai-export", var ve, var vx]) { Catalogue.Base(); Exporter(ve, vx); return ko > 0 ? 1 : 0; }
         if (a is ["--essai-mots", var rm]) { Catalogue.Base(); EssaiIa.Mots(rm, Ok, Diff); return ko > 0 ? 1 : 0; } if (a is ["--essai-ia"]) { SansFenetre(); return ko > 0 ? 1 : 0; }
@@ -74,6 +74,34 @@ public static class Programme
         finally { File.Delete(t); }
     }
 
+    /// Plusieurs éléments choisis, puis supprimés d'un coup.
+    static void Lot()
+    {
+        var e = new Edition { P = new() }; for (int i = 0; i < 4; i++) e.S.Clips.Add(new() { Src = "demo", In = i, Out = i + 1 }); foreach (var t in new[] { .2, 1.2, 3.2 }) e.S.Fx.Add(new() { Id = Edition.Graine(), Type = "flash", T = t, D = .3 }); e.S.Texts.Add(new() { Text = "Fin", T = 3.5, D = .4 }); string Js() => JsonSerializer.Serialize(e.S, Json.Options); string av = Js(); var c = e.S.Clips.ToList(); var f = e.S.Fx.ToList();
+        e.Choisir("clip", c[1]); e.Cocher("clip", c[2]); e.Cocher("fx", f[1]); e.Cocher("fx", f[0]); e.Cocher("fx", f[0]); bool trois = e.Lot.Count == 3 && !e.EstChoisi("fx", f[0]) && !e.Copier(); e.Refermer(); Ok("plusieurs éléments supprimés, trous refermés, le reste calé", trois && e.S.Clips.SequenceEqual([c[0], c[3]]) && e.S.Fx.SequenceEqual([f[0], f[2]]) && Math.Abs(f[2].T - 1.2) < 1e-6 && Math.Abs(e.S.Texts[0].T - 1.5) < 1e-6 && e.Sel == null && e.Lot.Count == 0); e.Annuler(); Ok("revenus d'un seul coup", Js() == av);
+        e.ToutChoisir(); bool tout = e.Lot.Count == 8; e.Choisir("fx", e.S.Fx[0]); bool seul = e.Lot.Count == 0; e.Cocher("fx", e.S.Fx[1]); e.Supprimer(); Ok("tout choisir, revenir à un seul, supprimer sans rien décaler", tout && seul && e.S.Fx.Count == 1 && Math.Abs(e.S.Fx[0].T - 3.2) < 1e-9 && e.S.Clips.Count == 4);
+    }
+
+    /// Le montage automatique garde ce que la personne a fait et n'ajoute que ce qui se justifie.
+    static void Automatique(string refs)
+    {
+        var sons = new List<(string n, bool voix, string f)> { ("voix.mp4", true, "../tests/voix.mp4"), ("jfk", true, "../tests/jfk.wav"), ("son haché", false, Path.Combine(refs, "s1.wav")), ("ton", false, Path.Combine(refs, "ton.wav")), ("bande-annonce", false, "../docs/bande-annonce.mp4") }; var tmp = new List<string>();
+        foreach (var k in new[] { "energie", "calme", "suspense" }) { var q = new Projet(); q.S.Music = k; q.S.Clips.Add(new() { Src = "demo", Out = 8, Speed = .4 }); var w = Path.Combine(Path.GetTempPath(), $"zapcut-essai-{Guid.NewGuid():N}.wav"); tmp.Add(w); var x = Mixer(q); using (var o = new BinaryWriter(File.Create(w))) { o.Write("RIFF"u8); o.Write(36 + x.Length * 4); o.Write("WAVEfmt "u8); o.Write(16); o.Write((short)3); o.Write((short)2); o.Write(48000); o.Write(384000); o.Write((short)8); o.Write((short)32); o.Write("data"u8); o.Write(x.Length * 4); foreach (var y in x) o.Write(y); } sons.Add((k, false, w)); }
+        try { var lus = sons.Select(x => (x, r: Ecoute.Son(x.f))).ToList(); Ok("reconnaît une voix, pas une musique", lus.All(x => x.r.parle == x.x.voix), string.Join(", ", lus.Select(x => $"{x.x.n} {x.r.creux:F2}/{x.r.rythme:F2}"))); } finally { foreach (var w in tmp) File.Delete(w); }
+        List<(double, double)> Calme(double d, params double[] forts) => [.. Enumerable.Range(0, (int)(d * 2)).Select(i => (i / 2.0 + .25, forts.Any(f => Math.Abs(f - i / 2.0) < 1) ? 40.0 : 3.0))];
+        Edition Neuf(params Plan[] c) { var e = new Edition { P = new() }; e.P.Src["p"] = new("video", 30, "p"); e.P.Src["v"] = new("video", 40, "v"); e.P.Src["w"] = new("video", 40, "w"); e.P.Src["m"] = new("audio", 120, "m"); e.S.Clips.AddRange(c); return e; } string Js(object o) => JsonSerializer.Serialize(o, Json.Options);
+        var vus = new Dictionary<string, Analyse> { ["p"] = new(Calme(30), [(0, 5), (8, 14), (20, 30)], true, []), ["v"] = new(Calme(40, 10, 30), [(0, 40)], false, [30.2]), ["w"] = new(Calme(40, 20), [], false, []), ["m"] = new([], [(0, 120)], false, []) };
+        var e = Neuf(new Plan { Src = "p", Out = 30 }); e.S.Texts.Add(new() { Text = "Moi", T = 6, D = 1 }); e.S.Fx.Add(new() { Type = "neige", T = 21, D = 2 }); string av = Js(e.S); var d1 = e.MontageAuto("", vus); var fx = e.S.Fx.First(f => f.Type == "neige"); var tx = e.S.Texts.Single();
+        Ok("quelqu'un parle : silences enlevés, texte et effet restent sur la même image", Math.Abs(e.S.Clips.Sum(c => c.Duree) - 22) < .01 && Math.Abs(tx.T - 5) < .01 && Source(e, tx.T) is > 5.9 and < 6.1 && Source(e, fx.T) is > 20.9 and < 21.1 && e.S.Duck && e.S.Fx.All(f => f.Type is "neige" or "fondu"), d1); e.Annuler(); Ok("montage automatique annulé d'un coup", Js(e.S) == av);
+        e = Neuf(new Plan { Src = "v", In = 5, Out = 12 }, new Plan { Src = "v", In = 0, Out = 3, Speed = 2 }, new Plan { Src = "w", In = 2, Out = 9 }); e.S.Look = "froid"; e.S.Music = "suspense"; string cl = Js(e.S.Clips); var d2 = e.MontageAuto("", vus); Ok("plans coupés et rangés à la main, couleurs et musique : rien n'est touché", Js(e.S.Clips) == cl && e.S.Look == "froid" && e.S.Music == "suspense", d2);
+        e = Neuf(new Plan { Src = "v", Out = 40 }, new Plan { Src = "w", Out = 40 }); e.S.Music = "energie"; e.S.Aud.Add(new() { Src = "m", T = 0, Out = 120, N = 1 }); var d3 = e.MontageAuto("montage de 15 s", vus); double fin = e.S.Clips.Sum(c => c.Duree); bool Garde(string k, double t) => e.S.Clips.Any(c => c.Src == k && c.In <= t && c.Out >= t);
+        Ok("garde les passages qui bougent, dans l'ordre, à la durée demandée", Math.Abs(fin - 15) < 2 && Garde("v", 10) && Garde("v", 30) && Garde("w", 20) && e.S.Clips.Select(c => c.Src).SequenceEqual(e.S.Clips.Select(c => c.Src).Order()), d3); Ok("ma musique reste la seule et finit avec la vidéo", e.S.Music == "aucune" && e.S.Aud.Count == 1 && Math.Abs(e.S.Aud[0].Duree - fin) < .01 && e.S.Aud[0].Fo > 0 && Math.Abs(e.Duree - fin) < .01);
+        Ok("effets rares, sur des moments forts", e.S.Fx.Count is > 1 and < 5 && e.S.Fx.Where(f => f.Type is "zoom" or "secousse").All(f => Source(e, f.T + Catalogue.Fx[f.Type].Vignette) is var s && new[] { 10, 20, 30.2 }.Any(x => Math.Abs(x - s) < 1.5)), string.Join(" ", e.S.Fx.Select(f => $"{f.Type} {f.T:F1}")));
+        string une = Js(e.S); var d4 = e.MontageAuto("montage de 15 s", vus); Ok("recommencer n'ajoute rien", Js(e.S) == une, d4);
+        e = Neuf(new Plan { Src = "p", Out = 30 }); e.S.Aud.Add(new() { Src = "m", T = 0, Out = 30, N = 1 }); vus["m"] = vus["m"] with { Parle = true }; e.MontageAuto("", vus); Ok("une voix off garde l'image calée dessous", Math.Abs(e.S.Clips.Sum(c => c.Duree) - 30) < .01 && e.S.Aud[0].Duree == 30);
+        static double Source(Edition e, double t) { var (c, s) = e.S.A(t)!.Value; return c.In + (t - s) * c.Speed; }
+    }
+
     /// Les mêmes suites d'actions que la version actuelle doivent donner le même montage.
     static void Actions(string refs)
     {
@@ -97,7 +125,7 @@ public static class Programme
                     case "transitions": e.Agir(() => e.Transitions(a)); break; case "apply": e.Agir(() => e.Appliquer(x[1].EnumerateArray())); break; case "place2": e.Agir(() => e.Poser(a, x[2].GetString()!, x[3].GetDouble())); break;
                     case "setTr": if (e.Choisi is Posable o && e.Sel!.Value.k != "aud") { double? V(string k) => x[1].Champ(k) is { ValueKind: JsonValueKind.Number } v ? v.GetDouble() : null; e.Agir(() => e.Bouger(o, V("x"), V("y"), V("z"), V("r"), V("o"))); } break;
                     case "drag": if (e.Choisi is { } od) { double z = x[4].GetDouble(), dx = x[2].GetDouble(), s0 = e.Debut(od); e.Aimant = x[5].GetBoolean(); var g = e.Saisir(a[0]); foreach (var q in new[] { .5, 1 }) e.Tirer(g, dx * q, x[3].Texte(), z); e.Deposer(g, Math.Max(0, s0 + .1 + dx)); } break;
-                    case "silences": msg = e.S.Clips.Any(q => e.P.Src[q.Src].Genre == "video") ? e.Silences(voix.Where(v => e.Utilises.Contains(v.Key) && v.Key != "demo").ToDictionary()) : "Ajoute d'abord une vidéo où on parle"; break; case "undo": e.Annuler(); break; case "redo": e.Retablir(); break; case "phrase": note = e.Finir(e.SansIA(a.Trim(), vus)); break;
+                    case "silences": msg = e.S.Clips.Any(q => e.P.Src[q.Src].Genre == "video") ? e.Silences(voix.Where(v => e.Utilises.Contains(v.Key) && v.Key != "demo").ToDictionary()) : "Ajoute d'abord une vidéo où on parle"; break; case "undo": e.Annuler(); break; case "redo": e.Retablir(); break; case "phrase": note = e.Finir(e.Comprendre(a.Trim())); break;
                 }
             }
             using var ja = JsonDocument.Parse(Net(fin.Champ("S").GetRawText())); using var jb = JsonDocument.Parse(Net(JsonSerializer.Serialize(e.S, Json.Options))); var ec = Diff(ja.RootElement, jb.RootElement, true) ?? (Math.Abs(e.T - fin.Champ("T").GetDouble()) > 1e-6 ? $"T : {fin.Champ("T")} / {e.T}" : e.Sel?.k != fin.Champ("sel").Texte() ? "choix différent" : note != fin.Champ("note").Texte() ? $"« {fin.Champ("note")} » / « {note} »" : msg != fin.Champ("msg").Texte() ? $"« {fin.Champ("msg")} » / « {msg} »" : null);
